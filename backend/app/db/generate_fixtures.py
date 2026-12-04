@@ -108,3 +108,114 @@ def _make_synthetic_wav_with_sidecar(wav_path: Path, sidecar_path: Path) -> None
         frames.extend(struct.pack("<h", val))
 
     with wave.open(str(wav_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(bytes(frames))
+
+    segments = [
+        {
+            "start_ms": 1000,
+            "end_ms": 8000,
+            "speaker": "SUPT-01",
+            "text": "GEN-01 pad concrete at YARD-PAD-01 cured early, ready 1 day ahead of schedule.",
+        },
+        {
+            "start_ms": 9000,
+            "end_ms": 16500,
+            "speaker": "SUPT-01",
+            "text": "Level 2 HVAC ductwork and hangers on ACT-204 will slip 4 days waiting on HGR-L2-SET.",
+        },
+        {
+            "start_ms": 17000,
+            "end_ms": 24500,
+            "speaker": "ELEC-LEAD-02",
+            "text": "Schneider panel on Level 2 is missing its neutral lug kit.",
+        },
+    ]
+    sidecar_path.write_text(json.dumps(segments, indent=2), encoding="utf-8")
+
+
+def generate_all_fixtures(data_dir: Path = DATA_DIR) -> list[Path]:
+    """Generate all 6 Project Horizon multimodal fixture files."""
+    fixtures_dir = data_dir / "fixtures"
+    fixtures_dir.mkdir(parents=True, exist_ok=True)
+
+    outputs: list[Path] = []
+
+    p1 = fixtures_dir / "ch4b_room302.png"
+    _make_nameplate_card(
+        p1,
+        title="TRANE COMMERCIAL HVAC NAMEPLATE",
+        lines=[
+            "MODEL: Trane CGAM-120",
+            "ASSET TAG: CH-4B",
+            "SERIAL NO: U26K04812",
+            "RATING: 480V 3-PHASE 60HZ",
+        ],
+        zone_placard="LOCATION: ROOM 302 | L3-PLANT-302",
+        accent=(220, 38, 38),
+    )
+    outputs.append(p1)
+
+    p2 = fixtures_dir / "gen01_yard.png"
+    _make_nameplate_card(
+        p2,
+        title="CATERPILLAR POWER SYSTEMS NAMEPLATE",
+        lines=[
+            "MODEL: Caterpillar C32 1000kW",
+            "ASSET TAG: GEN-01",
+            "SERIAL NO: CAT32G77410",
+            "RATING: 480V STANDBY",
+        ],
+        zone_placard="LOCATION: YARD-PAD-01 | NORTH PAD",
+        accent=(16, 185, 129),
+    )
+    outputs.append(p2)
+
+    p3 = fixtures_dir / "po4422_slip_short.png"
+    _make_packing_slip(p3)
+    outputs.append(p3)
+
+    p4 = fixtures_dir / "glare_unreadable.png"
+    _make_nameplate_card(
+        p4,
+        title="UNREADABLE GLARE NAMEPLATE",
+        lines=[
+            "MODEL: ????-???",
+            "ASSET TAG: ????",
+            "SERIAL NO: ********",
+            "RATING: 480V",
+        ],
+        zone_placard="LOCATION: UNKNOWN ZONE",
+        accent=(245, 158, 11),
+        blur=True,
+    )
+    outputs.append(p4)
+
+    p5 = fixtures_dir / "pmp999_unknown.png"
+    _make_nameplate_card(
+        p5,
+        title="UNINDEXED PUMP NAMEPLATE",
+        lines=[
+            "MODEL: Grundfos CR95-UNINDEXED",
+            "ASSET TAG: PMP-999",
+            "SERIAL NO: UNK9990001",
+            "RATING: 480V 3-PHASE",
+        ],
+        zone_placard="LOCATION: L3-PLANT-302",
+        accent=(148, 163, 184),
+    )
+    outputs.append(p5)
+
+    p6 = fixtures_dir / "sitewalk_memo.wav"
+    p6_sidecar = fixtures_dir / "sitewalk_memo.segments.json"
+    _make_synthetic_wav_with_sidecar(p6, p6_sidecar)
+    outputs.extend([p6, p6_sidecar])
+
+    return outputs
+
+
+if __name__ == "__main__":
+    created = generate_all_fixtures()
+    print(f"Generated {len(created)} fixture files in {DATA_DIR / 'fixtures'}")
