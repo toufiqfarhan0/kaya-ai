@@ -241,3 +241,135 @@ def locate_warehouse_material(
         enriched_first["target_coords"] = {
             "zone_id": target_zone["zone_id"],
             "sheet": target_zone["sheet"],
+            "grid": target_zone["grid"],
+            "svg_file": t_svg if t_svg.startswith("floorplans/") else f"floorplans/{t_svg}",
+            "x": target_zone["pin_x"],
+            "y": target_zone["pin_y"],
+        }
+    enriched_matches = [enriched_first, *matches[1:]]
+
+    summary = (
+        f"{first['asset_tag']} ({first['po_id']} L{first['po_line']}) is staged at "
+        f"{first['rack_or_bay']} ({first['storage_zone_id']}); target install zone is "
+        f"{target_zone['zone_id'] if target_zone else first['target_zone_id']}."
+    )
+    resp = SiteLensResponse(
+        request_id=request_id,
+        tool="locate_material",
+        project_id=project_id,
+        status="OK",
+        verdict="LOCATED",
+        confidence=0.96,
+        needs_human_review=False,
+        summary=summary,
+        matched_entities=enriched_matches,
+        citations=cites,
+        recommended_actions=[
+            RecommendedAction(
+                action="DISPATCH_TO_INSTALL_ZONE",
+                target=str(first["target_zone_id"]),
+                requires_approval=True,
+                detail=f"Move from {first['rack_or_bay']} for {first['scheduled_activity_id']}.",
+            )
+        ],
+        privacy_audit=privacy,
+        telemetry=telemetry,
+        evidence_hash=compute_evidence_hash({"request_id": request_id, "item": first}),
+    )
+    store.append_audit(
+        request_id,
+        project_id,
+        "locate_material",
+        resp.verdict,
+        resp.confidence,
+        resp.needs_human_review,
+        resp.evidence_hash,
+        resp.model_dump_json(),
+    )
+    return resp
+
+
+def resolve_handoff_action(
+    store: SiteLensStore,
+    req: ResolveHandoffRequest,
+    latency_ms: int = 3,
+) -> SiteLensResponse:
+    """Resolve an OPEN handoff idempotently and write an audited confirmation receipt."""
+    request_id = f"sl_{uuid.uuid4().hex[:12]}"
+    clean_reviewer = sanitize_actor_id(req.reviewer_role, default_role="PM-01")
+    clean_notes = scrub_pii_text(req.notes, default_role=clean_reviewer.clean_text) if req.notes else None
+    record, created_new = store.resolve_handoff_idempotent(
+        handoff_id=req.handoff_id,
+        selected_entity_id=req.selected_entity_id,
+        decision=req.decision,
+        reviewer_role=clean_reviewer.clean_text,
+        idempotency_key=req.idempotency_key,
+    )
+    models = ["deterministic-entity-linker-v1"]
+    telemetry = Telemetry(
+        models_used=models,
+        input_tokens=0,
+        output_tokens=0,
+        estimated_cost_usd=0.0,
+        latency_ms=latency_ms,
+        mode="local",
+    )
+    privacy = PrivacyAudit(
+        pii_redacted=clean_reviewer.pii_redacted or (clean_notes.pii_redacted if clean_notes else False),
+        person_tracking_disabled=True,
+        synthetic_actor_id=clean_reviewer.clean_text,
+    )
+    project_id = str(record["project_id"])
+    replay_note = "new resolution recorded" if created_new else "idempotent replay receipt"
+    resp = SiteLensResponse(
+        request_id=request_id,
+        tool="resolve_human_handoff",
+        project_id=project_id,
+        status="OK",
+        verdict="HANDOFF_RESOLVED",
+        confidence=1.0,
+        needs_human_review=False,
+        handoff_id=str(record["handoff_id"]),
+        summary=(
+            f"Handoff {record['handoff_id']} resolved to '{record['selected_entity_id']}' "
+            f"({record['decision']}) by {record['reviewer_role']} [{replay_note}]."
+        ),
+        matched_entities=[
+            {
+                "entity_type": "handoff_resolution",
+                "handoff_id": record["handoff_id"],
+                "selected_entity_id": record["selected_entity_id"],
+                "decision": record["decision"],
+                "idempotency_key": record["idempotency_key"],
+                "created_new": created_new,
+            }
+        ],
+        citations=[
+            Citation(
+                source_type="human_review",
+                doc_id=str(record["handoff_id"]),
+                ref=f"Confirmed {record['selected_entity_id']} ({replay_note})",
+            )
+        ],
+        privacy_audit=privacy,
+        telemetry=telemetry,
+        evidence_hash=compute_evidence_hash(
+            {
+                "handoff_id": record["handoff_id"],
+                "selected": record["selected_entity_id"],
+                "idempotency_key": record["idempotency_key"],
+            }
+        ),
+    )
+    if created_new:
+        store.append_audit(
+            request_id,
+            project_id,
+            "resolve_human_handoff",
+            resp.verdict,
+            resp.confidence,
+            resp.needs_human_review,
+            resp.evidence_hash,
+            resp.model_dump_json(),
+        )
+    return resp
