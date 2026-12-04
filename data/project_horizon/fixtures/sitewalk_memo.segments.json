@@ -1,0 +1,20 @@
+[
+  {
+    "start_ms": 1000,
+    "end_ms": 8000,
+    "speaker": "SUPT-01",
+    "text": "GEN-01 pad concrete at YARD-PAD-01 cured early, ready 1 day ahead of schedule."
+  },
+  {
+    "start_ms": 9000,
+    "end_ms": 16500,
+    "speaker": "SUPT-01",
+    "text": "Level 2 HVAC ductwork and hangers on ACT-204 will slip 4 days waiting on HGR-L2-SET."
+  },
+  {
+    "start_ms": 17000,
+    "end_ms": 24500,
+    "speaker": "ELEC-LEAD-02",
+    "text": "Schneider panel on Level 2 is missing its neutral lug kit."
+  }
+]
