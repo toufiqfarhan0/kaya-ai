@@ -444,3 +444,188 @@ export function ProjectRegistryDialog({
                 <thead className="bg-sl-recessed text-sl-ink border-b border-sl-hairline-strong text-xs font-semibold">
                   <tr>
                     <th className="py-2.5 px-3">Tag</th>
+                    <th className="py-2.5 px-3">PO</th>
+                    <th className="py-2.5 px-3">Rack / bay</th>
+                    <th className="py-2.5 px-3">Target zone</th>
+                    <th className="py-2.5 px-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sl-hairline">
+                  {warehouse.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-4 px-3 text-sl-mute">
+                        No staged warehouse records indexed for this project.
+                      </td>
+                    </tr>
+                  ) : (
+                    warehouse.map((w, i) => (
+                      <tr
+                        key={String(w.inventory_id ?? `${String(w.asset_tag ?? "")}-${i}`)}
+                        className="hover:bg-sl-recessed/50 transition-colors"
+                      >
+                        <td className="py-2.5 px-3 tabular-figures font-semibold text-sl-ink whitespace-nowrap">
+                          {String(w.asset_tag ?? "")}
+                        </td>
+                        <td className="py-2.5 px-3 tabular-figures text-sl-secondary whitespace-nowrap">
+                          {String(w.po_id ?? "")}
+                        </td>
+                        <td className="py-2.5 px-3 tabular-figures text-sl-ink whitespace-nowrap">
+                          {String(w.rack_or_bay ?? "")}
+                        </td>
+                        <td className="py-2.5 px-3 tabular-figures text-sl-secondary whitespace-nowrap">
+                          {String(w.target_zone_id ?? "")}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-none border border-sl-hairline-strong bg-sl-recessed text-xs font-medium text-sl-ink">
+                            {String(w.status ?? "")}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === "handoffs" && (
+            <div className="space-y-3">
+              {handoffError && (
+                <div
+                  role="alert"
+                  className="rounded-none border border-sl-brand bg-sl-brand-tint px-3.5 py-2.5 text-xs font-semibold text-sl-brand"
+                >
+                  {handoffError}
+                </div>
+              )}
+
+              {handoffs.length === 0 ? (
+                <p className="text-xs text-sl-mute border border-sl-hairline-strong rounded-none bg-sl-recessed p-4">
+                  Zero open human review handoffs for this project.
+                </p>
+              ) : (
+                <ul className="space-y-2.5 text-xs">
+                  {handoffs.map((h, idx) => {
+                    const hid = String(h.handoff_id ?? "");
+                    const candidates = Array.isArray(h.candidates)
+                      ? (h.candidates as Array<{ entity_id?: string; label?: string }>)
+                      : [];
+                    return (
+                      <li
+                        key={hid || idx}
+                        className="rounded-none border border-sl-hairline-strong bg-sl-recessed p-3.5 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-sl-ink tabular-figures">
+                            {hid}
+                          </span>
+                          <span className="text-xs px-2 py-0.5 rounded-none bg-sl-surface border border-sl-hairline-strong text-sl-secondary">
+                            {String(h.tool ?? "")}
+                          </span>
+                        </div>
+                        <p className="text-sl-secondary leading-relaxed">{String(h.reason ?? "")}</p>
+                        {candidates.length > 0 ? (
+                          <div className="flex flex-wrap gap-2">
+                            {candidates.map((c, cIdx) => {
+                              const eid = String(c.entity_id ?? "");
+                              const actionKey = `${hid}:${eid}`;
+                              return (
+                                <Button
+                                  key={eid || cIdx}
+                                  size="sm"
+                                  variant="default"
+                                  disabled={busy || resolvingKey !== null}
+                                  onClick={() => onResolveHandoff(hid, eid, "CONFIRM_ACTION")}
+                                  className="whitespace-normal h-auto text-left"
+                                >
+                                  {resolvingKey === actionKey
+                                    ? "Confirming…"
+                                    : `Confirm: ${String(c.label ?? eid)}`}
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy || resolvingKey !== null}
+                            onClick={() => onResolveHandoff(hid, hid, "REJECT_FLAG")}
+                          >
+                            {resolvingKey === `${hid}:${hid}`
+                              ? "Closing…"
+                              : "Acknowledge & close review"}
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {tab === "audit" && (
+            <div className="space-y-4">
+              {auditRows.length > 0 && (
+                <div className="rounded-none border border-sl-hairline-strong bg-sl-recessed p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold text-sl-ink">
+                      Verification latency and confidence telemetry
+                    </h3>
+                    <div className="flex items-center gap-3 text-xs text-sl-secondary">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true" className="w-2.5 h-2.5 rounded-none bg-sl-brand" />
+                        Latency (ms)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span aria-hidden="true" className="w-2.5 h-2.5 rounded-none bg-sl-ink" />
+                        Confidence (%)
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    ref={chartContainerRef}
+                    role="img"
+                    className="w-full overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface p-2"
+                    aria-label="Verification latency and confidence chart"
+                  >
+                    <BarChart
+                      width={chartWidth}
+                      height={190}
+                      data={auditChartData}
+                      margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#d2cfc5" vertical={false} />
+                      <XAxis
+                        dataKey="run"
+                        tick={{ fontSize: 12, fill: "#595750" }}
+                        axisLine={{ stroke: "#9e9b90" }}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        yAxisId="ms"
+                        orientation="left"
+                        tick={{ fontSize: 12, fill: "#595750" }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={42}
+                      />
+                      <YAxis
+                        yAxisId="pct"
+                        orientation="right"
+                        domain={[0, 100]}
+                        tick={{ fontSize: 12, fill: "#595750" }}
+                        axisLine={false}
+                        tickLine={false}
+                        unit="%"
+                        width={44}
+                      />
+                      <Tooltip content={<AuditChartTooltip />} cursor={{ fill: "rgba(17, 17, 17, 0.04)" }} />
+                      <Bar
+                        yAxisId="ms"
+                        dataKey="latency_ms"
+                        name="Latency (ms)"
+                        fill="#b8330a"
+                        radius={[0, 0, 0, 0]}
+                        maxBarSize={26}
