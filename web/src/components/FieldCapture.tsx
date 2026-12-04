@@ -195,3 +195,234 @@ export function FieldCapture({
       onUploadSlip(file, poHint);
     }
   }
+
+  async function runFixtureUpload(filename: string, kind: "equipment" | "delivery" | "audio") {
+    const projectAtClick = activeProjectId;
+    setSampleLoading(true);
+    setSampleErr(null);
+    try {
+      const mime = kind === "audio" ? "audio/wav" : "image/png";
+      const file = await fetchSampleFixtureFile(filename, mime);
+      if (projectAtClick !== activeProjectIdRef.current) return;
+      handleSelectFile(file, kind);
+      if (kind === "equipment") onUploadEquipment(file, zoneHint);
+      else if (kind === "delivery") onUploadSlip(file, poHint);
+      else onUploadAudio(file);
+    } catch (err) {
+      setSampleErr(err instanceof Error ? err.message : "Could not load sample fixture.");
+    } finally {
+      setSampleLoading(false);
+    }
+  }
+
+  const tabs: { id: ActiveTab; label: string }[] = [
+    { id: "equipment", label: "Equipment" },
+    { id: "delivery", label: "Gate slip" },
+    { id: "sitewalk", label: "Site walk" },
+    { id: "warehouse", label: "Locate" },
+  ];
+
+  function handleTabSelect(nextTab: ActiveTab) {
+    setSampleErr(null);
+    onTabChange(nextTab);
+  }
+
+  function handleTabKeyDown(e: React.KeyboardEvent, idx: number) {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabs.length - 1;
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const targetTab = tabs[nextIdx];
+      if (targetTab) {
+        handleTabSelect(targetTab.id);
+        tabRefs.current[nextIdx]?.focus();
+      }
+    }
+  }
+
+  const isDisabled = busy || sampleLoading;
+
+  return (
+    <div className="min-w-0 w-full divide-y divide-sl-hairline">
+      {/* Real Field Capture Inputs First */}
+      <section aria-label="Live field capture" className="p-4 space-y-4 min-w-0">
+        <div
+          role="tablist"
+          aria-label="Verification workflow"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-sl-hairline-strong border border-sl-hairline-strong min-w-0"
+        >
+          {tabs.map((t, idx) => {
+            const selected = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                ref={(el) => {
+                  tabRefs.current[idx] = el;
+                }}
+                id={`${baseId}-tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`${baseId}-panel-${t.id}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => handleTabSelect(t.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                className={`relative z-10 min-h-[36px] px-2 py-1.5 rounded-none bg-sl-recessed text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-brand ${
+                  selected ? "text-sl-ink font-bold" : "text-sl-mute hover:text-sl-ink"
+                }`}
+              >
+                {selected && (
+                  <motion.span
+                    layoutId={`sl-tab-pill-${baseId}`}
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 520, damping: 38 }
+                    }
+                    aria-hidden="true"
+                    className="absolute inset-0 -z-10 rounded-none bg-sl-surface border-b-2 border-sl-brand"
+                  />
+                )}
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          role="tabpanel"
+          id={`${baseId}-panel-${activeTab}`}
+          aria-labelledby={`${baseId}-tab-${activeTab}`}
+        >
+          {activeTab === "equipment" && (
+            <div className="space-y-3 min-w-0">
+              <div className="space-y-1.5">
+                <label htmlFor="zone-hint-input" className="block text-xs font-medium text-sl-secondary">
+                  Room or zone hint (optional)
+                </label>
+                <Input
+                  id="zone-hint-input"
+                  name="zone_hint"
+                  list={`${baseId}-zone-list`}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={zoneHint}
+                  onChange={(e) => setZoneHint(e.target.value)}
+                  placeholder="Room 302 or L4-PENTHOUSE-N…"
+                />
+                {zoneOptions.length > 0 && (
+                  <datalist id={`${baseId}-zone-list`}>
+                    {zoneOptions.map((z) => (
+                      <option key={z} value={z} />
+                    ))}
+                  </datalist>
+                )}
+              </div>
+
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDraggingOver("equipment");
+                }}
+                onDragLeave={() => setDraggingOver(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDraggingOver(null);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) validateAndSubmitFile(f, "equipment");
+                }}
+                className={`group relative flex items-center justify-between gap-3 min-h-[68px] rounded-none border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sl-brand ${
+                  isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                } ${
+                  draggingOver === "equipment"
+                    ? "border-sl-brand bg-sl-brand-tint"
+                    : "border-sl-hairline-strong bg-sl-recessed hover:border-sl-ink"
+                }`}
+              >
+                <ReticleCorners active={draggingOver === "equipment"} />
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Camera className="w-4 h-4 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-sl-ink">Drop or select nameplate photo</div>
+                    <div className="text-xs text-sl-mute">Faces blurred locally, 10 MB max</div>
+                  </div>
+                </div>
+                <Upload className="w-4 h-4 text-sl-mute group-hover:text-sl-brand shrink-0 transition-colors" strokeWidth={1.6} aria-hidden="true" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  disabled={isDisabled}
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.currentTarget.value = "";
+                    if (f) validateAndSubmitFile(f, "equipment");
+                  }}
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => void runFixtureUpload("ch4b_room302.png", "equipment")}
+                  className="min-h-[36px] py-1 underline underline-offset-2 text-sl-secondary hover:text-sl-brand disabled:opacity-50 transition-colors"
+                >
+                  {sampleLoading ? "Uploading sample…" : "Test upload with ch4b_room302.png"}
+                </button>
+                <a
+                  href={`${API_BASE}/api/v1/fixtures/ch4b_room302.png`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[36px] inline-flex items-center py-1 text-xs text-sl-mute hover:text-sl-ink transition-colors whitespace-nowrap"
+                >
+                  Inspect file
+                </a>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "delivery" && (
+            <div className="space-y-3 min-w-0">
+              <div className="space-y-1.5">
+                <label htmlFor="po-hint-input" className="block text-xs font-medium text-sl-secondary">
+                  Purchase order hint (optional)
+                </label>
+                <Input
+                  id="po-hint-input"
+                  name="po_hint"
+                  list={`${baseId}-po-list`}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={poHint}
+                  onChange={(e) => setPoHint(e.target.value)}
+                  placeholder="PO-4422…"
+                />
+                {poOptions.length > 0 && (
+                  <datalist id={`${baseId}-po-list`}>
+                    {poOptions.map((po) => (
+                      <option key={po} value={po} />
+                    ))}
+                  </datalist>
+                )}
+              </div>
+
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDraggingOver("delivery");
+                }}
+                onDragLeave={() => setDraggingOver(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDraggingOver(null);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) validateAndSubmitFile(f, "delivery");
+                }}
+                className={`group relative flex items-center justify-between gap-3 min-h-[68px] rounded-none border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sl-brand ${
+                  isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                } ${
