@@ -1,0 +1,223 @@
+{
+  "$defs": {
+    "CandidateOption": {
+      "description": "Candidate match returned when confidence or disambiguation requires human input.",
+      "properties": {
+        "entity_id": {
+          "minLength": 1,
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "entity_type": {
+          "enum": [
+            "equipment",
+            "po_line",
+            "schedule_activity",
+            "warehouse_item"
+          ],
+          "title": "Entity Type",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "score": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "zone_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zone Id"
+        },
+        "po_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Po Id"
+        }
+      },
+      "required": [
+        "entity_id",
+        "entity_type",
+        "label",
+        "score"
+      ],
+      "title": "CandidateOption",
+      "type": "object"
+    },
+    "Citation": {
+      "description": "Source citation tracing a finding back to an authoritative project artifact.",
+      "properties": {
+        "source_type": {
+          "enum": [
+            "purchase_order",
+            "drawing",
+            "submittal",
+            "schedule",
+            "warehouse",
+            "image_ocr",
+            "audio_segment",
+            "project_registry",
+            "human_review"
+          ],
+          "title": "Source Type",
+          "type": "string"
+        },
+        "doc_id": {
+          "minLength": 1,
+          "title": "Doc Id",
+          "type": "string"
+        },
+        "ref": {
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "url_or_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url Or Path"
+        }
+      },
+      "required": [
+        "source_type",
+        "doc_id",
+        "ref"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "Discrepancy": {
+      "description": "Concrete mismatch discovered between site evidence and project records.",
+      "properties": {
+        "code": {
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "CRITICAL",
+            "HIGH",
+            "MEDIUM",
+            "LOW"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "observed": {
+          "title": "Observed",
+          "type": "string"
+        },
+        "expected": {
+          "title": "Expected",
+          "type": "string"
+        },
+        "estimated_rework_risk": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Estimated Rework Risk"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "observed",
+        "expected"
+      ],
+      "title": "Discrepancy",
+      "type": "object"
+    },
+    "PrivacyAudit": {
+      "description": "Proof that Track 02 privacy guardrails ran before storage or external inference.",
+      "properties": {
+        "faces_blurred": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Faces Blurred",
+          "type": "integer"
+        },
+        "plates_blurred": {
+          "default": 0,
+          "description": "Reserved counter; equipment nameplates remain sharp for OCR accuracy.",
+          "minimum": 0,
+          "title": "Plates Blurred",
+          "type": "integer"
+        },
+        "pii_redacted": {
+          "default": true,
+          "title": "Pii Redacted",
+          "type": "boolean"
+        },
+        "person_tracking_disabled": {
+          "default": true,
+          "title": "Person Tracking Disabled",
+          "type": "boolean"
+        },
+        "synthetic_actor_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Synthetic Actor Id"
+        }
+      },
+      "title": "PrivacyAudit",
+      "type": "object"
+    },
+    "RecommendedAction": {
+      "description": "Action proposed for site crew, warehouse lead, or Amber approval.",
+      "properties": {
+        "action": {
+          "minLength": 1,
+          "title": "Action",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "requires_approval": {
+          "title": "Requires Approval",
+          "type": "boolean"
+        },
+        "detail": {
+          "anyOf": [
