@@ -1,0 +1,46 @@
+[
+  {
+    "inventory_id": "INV-001",
+    "asset_tag": "CH-4B",
+    "po_id": "PO-4419",
+    "po_line": 3,
+    "storage_zone_id": "YARD-PAD-01",
+    "rack_or_bay": "WEST-CRANE-STAGING-B2",
+    "status": "STAGED_FOR_CRANE",
+    "target_zone_id": "L4-PENTHOUSE-N",
+    "scheduled_activity_id": "ACT-401"
+  },
+  {
+    "inventory_id": "INV-002",
+    "asset_tag": "SWB-M1",
+    "po_id": "PO-4420",
+    "po_line": 1,
+    "storage_zone_id": "WH-RACK-B04",
+    "rack_or_bay": "WH-HEAVY-BAY-A01",
+    "status": "AWAITING_FACTORY_RELEASE",
+    "target_zone_id": "L2-ELEC-201",
+    "scheduled_activity_id": "ACT-208"
+  },
+  {
+    "inventory_id": "INV-003",
+    "asset_tag": "LUG-KIT-400A",
+    "po_id": "PO-4422",
+    "po_line": 3,
+    "storage_zone_id": "GATE-B-RECEIVING",
+    "rack_or_bay": "RECEIVING-DOCK-02",
+    "status": "IN_RECEIVING",
+    "target_zone_id": "L2-ELEC-201",
+    "scheduled_activity_id": "ACT-208"
+  },
+  {
+    "inventory_id": "INV-004",
+    "asset_tag": "GEN-01",
+    "po_id": "PO-4421",
+    "po_line": 1,
+    "storage_zone_id": "YARD-PAD-01",
+    "rack_or_bay": "NORTH-PAD-01",
+    "status": "SET_ON_PAD",
+    "target_zone_id": "YARD-PAD-01",
+    "scheduled_activity_id": "ACT-101"
+  }
+]
