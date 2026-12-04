@@ -192,3 +192,91 @@ def test_invalid_wav_rejected_with_400_and_api_key_rate_limit_work(tmp_path: Pat
     assert good_wav.json()["privacy_audit"]["synthetic_actor_id"] == "SUPT-01"
     assert "Jane Smith" not in good_wav.text
 
+    # Conflict 409 on cross-project ID collision must NOT leak foreign project ID
+    conflict = client.post(
+        "/api/v1/projects/import",
+        json={
+            "project_id": "PROJ-CONFLICT-01",
+            "name": "Collision Probe",
+            "zones": [{"zone_id": "YARD-PAD-01", "name": "Dup Zone"}],
+            "po_lines": [
+                {"po_id": "PO-X", "asset_tag": "TAG-X", "description": "Test", "expected_zone_id": "YARD-PAD-01"}
+            ],
+        },
+    )
+    assert conflict.status_code == 409
+    assert "PROJ-HORIZON-DC1" not in conflict.json()["detail"]
+
+    # Optional Bearer API key + GET overview protection + rate limiting
+    guarded_app = create_app(_make_settings(db_file, api_key="secret-site-token", rpm=3))
+    guarded = TestClient(guarded_app)
+    assert guarded.get("/api/v1/health").status_code == 200
+    assert guarded.get("/api/v1/project/PROJ-HORIZON-DC1/overview").status_code == 401
+    assert guarded.post("/api/v1/demo/gen01_verified").status_code == 401
+    ok_get = guarded.get(
+        "/api/v1/project/PROJ-HORIZON-DC1/overview",
+        headers={"Authorization": "Bearer secret-site-token"},
+    )
+    assert ok_get.status_code == 200
+    ok_auth = guarded.post(
+        "/api/v1/demo/gen01_verified",
+        headers={"Authorization": "Bearer secret-site-token"},
+    )
+    assert ok_auth.status_code == 200
+    assert (
+        guarded.post(
+            "/api/v1/demo/gen01_verified",
+            headers={"Authorization": "Bearer secret-site-token"},
+        ).status_code
+        == 200
+    )
+    # 4th counted non-health request within 60s exceeds rpm=3
+    assert (
+        guarded.post(
+            "/api/v1/demo/gen01_verified",
+            headers={"Authorization": "Bearer secret-site-token"},
+        ).status_code
+        == 429
+    )
+
+
+def test_sitewalk_stopwords_delivery_pii_and_inprocess_mcp_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, response_schema: dict[str, Any]
+) -> None:
+    db_file = tmp_path / "mcp_inproc.db"
+    store = seed_database(db_file, DATA_DIR)
+    svc = SiteLensService(settings=_make_settings(db_file), store=store)
+    monkeypatch.setattr(mcp_server, "_service", svc)
+
+    # Stopwords in transcript must not trigger bogus multi-PO ambiguity
+    obs = AudioObservation(
+        source_label="clean_note.json",
+        segments=[
+            TranscriptSegment(start_ms=0, end_ms=4000, speaker="Rajesh Patel", text="Status update area level check.")
+        ],
+        models_used=["local-wav-stt-v1"],
+        input_tokens=0,
+        output_tokens=0,
+        mode="local",
+    )
+    sw = map_site_walk(store, project_id="PROJ-HORIZON-DC1", observation=obs, speaker_role="SUPT-01", latency_ms=2)
+    assert sw.verdict == "NO_SYSTEM_ENTITIES_FOUND"
+    assert "Rajesh Patel" not in sw.model_dump_json()
+
+    # Delivery reconciler scrubs OCR lines and unprefixed driver name
+    deliv = reconcile_delivery(
+        store,
+        project_id="PROJ-HORIZON-DC1",
+        observation=DeliveryObservation(
+            source_label="slip.png",
+            po_id="PO-4422",
+            driver_id="Rajesh Patel",
+            lines=[DeliveredSlipLine(sku="HV-CABLE-500MCM", asset_tag="LUG-KIT-400A", delivered_qty=4)],
+            ocr_quality=0.9,
+            ocr_bboxes=["Signed by Rajesh Patel"],
+            models_used=["rapidocr-en-v4"],
+            input_tokens=0,
+            output_tokens=0,
+            faces_blurred=0,
+            plates_blurred=0,
+            mode="local",
