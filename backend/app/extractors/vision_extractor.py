@@ -217,3 +217,122 @@ def extract_equipment_observation(
     elif not tag_m and not serial_m and gemini_data is not None:
         # Local OCR extracted neither tag nor serial; cap certainty if relied on VLM only
         ocr_quality = min(ocr_quality, 0.85)
+
+    return EquipmentObservation(
+        source_label=source_label,
+        asset_tag=asset_tag,
+        serial=serial,
+        model=model_val,
+        observed_zone_id=zone_val,
+        observed_voltage=voltage,
+        ocr_quality=round(max(0.0, min(1.0, ocr_quality)), 4),
+        ocr_bboxes=bboxes,
+        models_used=models_used,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        faces_blurred=sanitized.faces_blurred,
+        plates_blurred=sanitized.plates_blurred,
+        mode=settings.mode,
+    )
+
+
+def extract_delivery_observation(
+    settings: Settings,
+    *,
+    slip_image_path_or_b64: str,
+    po_number_hint: str | None = None,
+    driver_id: str = "DRIVER-ANON",
+) -> DeliveryObservation:
+    """Sanitize packing slip image and parse PO number + delivered line counts."""
+    raw_bytes, source_label = load_input_bytes(
+        slip_image_path_or_b64,
+        fixtures_root=settings.data_dir / "fixtures",
+    )
+    sanitized = sanitize_image_bytes(raw_bytes)
+    texts, bboxes, mean_conf = _run_rapidocr(sanitized.sanitized_bytes)
+    combined = "\n".join(texts)
+
+    models_used = ["rapidocr-en-v4"]
+    gemini_data, in_tok, out_tok = _maybe_gemini_vision(
+        settings,
+        sanitized.sanitized_bytes,
+        ("Extract JSON {po_id, lines: [{sku, asset_tag, delivered_qty}]} from this delivery packing slip."),
+    )
+    if gemini_data is not None:
+        models_used.insert(0, settings.gemini_vision_model)
+
+    po_m = _PO_RE.search(combined)
+    po_hint_clean = _as_clean_str(po_number_hint)
+    po_gemini = _as_clean_str(gemini_data.get("po_id")) if gemini_data else None
+    po_id = (
+        (po_hint_clean.upper() if po_hint_clean else None)
+        or (po_gemini.upper() if po_gemini else None)
+        or (po_m.group(1).upper() if po_m else None)
+    )
+
+    slip_lines: list[DeliveredSlipLine] = []
+    if gemini_data and isinstance(gemini_data.get("lines"), list):
+        for item in gemini_data["lines"]:
+            if not isinstance(item, dict):
+                continue
+            raw_qty = item.get("delivered_qty")
+            if isinstance(raw_qty, bool) or raw_qty is None:
+                continue
+            try:
+                parsed_qty = int(raw_qty)
+            except (TypeError, ValueError):
+                continue
+            if parsed_qty < 0:
+                continue
+            slip_lines.append(
+                DeliveredSlipLine(
+                    sku=_as_clean_str(item.get("sku")),
+                    asset_tag=_as_clean_str(item.get("asset_tag")),
+                    delivered_qty=parsed_qty,
+                )
+            )
+
+    if not slip_lines:
+        for idx, txt in enumerate(texts):
+            upper_txt = txt.upper()
+            if "NOTE:" in upper_txt or "DONOTSIGN" in upper_txt or "DO NOT SIGN" in upper_txt:
+                continue
+            tag_m = _TAG_RE.search(txt)
+            sku_m = None if tag_m else _SKU_RE.search(txt)
+            token = tag_m.group(1).upper() if tag_m else (sku_m.group(1).upper() if sku_m else None)
+            if not token or token.startswith("PO-"):
+                continue
+            # Check inline "<TOKEN>|<QTY>" first, then adjacent cell tokens stripped only of separators (never I/l)
+            inline_qty = re.search(rf"{re.escape(token)}\s*[|]\s*(\d{{1,4}})", upper_txt)
+            qty_val: int | None = int(inline_qty.group(1)) if inline_qty else None
+            if qty_val is None:
+                for probe in texts[idx + 1 : idx + 3]:
+                    cleaned = probe.strip(" |:")
+                    if cleaned.isdigit():
+                        qty_val = int(cleaned)
+                        break
+            if qty_val is not None:
+                slip_lines.append(
+                    DeliveredSlipLine(
+                        sku=token if sku_m else None,
+                        asset_tag=token if tag_m else None,
+                        delivered_qty=qty_val,
+                        ocr_bbox_ref=f"OCR row '{token}' -> qty={qty_val}",
+                    )
+                )
+
+    ocr_quality = (mean_conf if texts else 0.85) if slip_lines else 0.40
+    return DeliveryObservation(
+        source_label=source_label,
+        po_id=po_id,
+        driver_id=driver_id,
+        lines=slip_lines,
+        ocr_quality=round(max(0.0, min(1.0, ocr_quality)), 4),
+        ocr_bboxes=bboxes,
+        models_used=models_used,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        faces_blurred=sanitized.faces_blurred,
+        plates_blurred=sanitized.plates_blurred,
+        mode=settings.mode,
+    )
