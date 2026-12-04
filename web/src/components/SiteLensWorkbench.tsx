@@ -707,3 +707,181 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
           {busy && <LoadingSkeleton />}
 
           {!busy && !result && (
+            <div className="p-6 sm:p-8 space-y-4">
+              <div className="space-y-1.5">
+                <div className="text-sm font-bold text-sl-ink">
+                  {activeProjectId} ready for inspection
+                </div>
+                <p className="text-sm text-sl-secondary leading-relaxed max-w-[60ch]">
+                  Upload a nameplate photo, gate packing slip, site-walk memo, or locate an
+                  indexed asset tag on the left. Open{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRegistryTab("po_lines");
+                      setRegistryOpen(true);
+                    }}
+                    className="min-h-[28px] py-0.5 underline underline-offset-4 text-sl-ink font-semibold hover:text-sl-brand"
+                  >
+                    Registry ({poCount} PO lines)
+                  </button>{" "}
+                  to inspect drawings, warehouse bins, and audit hashes.
+                </p>
+              </div>
+
+              {suggestedTags.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-xs font-medium text-sl-mute">Quick locate:</span>
+                  {suggestedTags.slice(0, 5).map((tag) => (
+                    <Button
+                      key={tag}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="tabular-figures"
+                      onClick={() => {
+                        setActiveTab("warehouse");
+                        void runAction(() => locateMaterial(tag, activeProjectId));
+                      }}
+                    >
+                      {tag}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {!busy && result && (
+            <motion.div
+              key={result.request_id}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+              className="divide-y divide-sl-hairline-strong min-w-0"
+            >
+              {/* Verdict Header */}
+              <div className={`p-4 sm:p-5 space-y-3.5 ${verdictStyles.container}`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    {verdictTone === "ok" ? (
+                      <CheckCircle2
+                        className="w-4 h-4 text-sl-ink shrink-0"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    ) : verdictTone === "warn" ? (
+                      <HelpCircle
+                        className="w-4 h-4 text-sl-ink shrink-0"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <AlertOctagon
+                        className="w-4 h-4 text-sl-brand shrink-0"
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span
+                      className={`text-sm sm:text-base font-bold break-words ${verdictStyles.headline}`}
+                    >
+                      {formatVerdictHeadline(result.verdict)}
+                    </span>
+                    <span className="tabular-figures text-xs font-semibold border-l border-sl-hairline-strong pl-2.5 text-sl-secondary">
+                      {result.verdict}
+                    </span>
+                  </div>
+
+                  <HintTooltip label="Verdicts below 78% confidence escalate automatically to human review">
+                    <div
+                      tabIndex={0}
+                      role="note"
+                      aria-label="Confidence score and 78% automated hold threshold"
+                      className="flex flex-col items-end gap-1 shrink-0 cursor-help text-left rounded-none px-1.5 py-1 -mx-1.5 -my-1 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-brand"
+                    >
+                      <div className="flex items-center gap-2.5 tabular-figures text-xs">
+                        <span className="text-sl-ink font-semibold">
+                          Confidence {confPct}%
+                        </span>
+                        <div
+                          className="relative w-24 sm:w-28 h-2 rounded-none bg-sl-surface border border-sl-ink"
+                          aria-hidden="true"
+                        >
+                          <div className="w-full h-full overflow-hidden">
+                            <div
+                              style={{ transform: `scaleX(${Math.max(0, Math.min(1, confPct / 100))})` }}
+                              className={`h-full w-full origin-left transition-transform duration-300 [transition-timing-function:var(--ease-out)] ${verdictStyles.meterFill}`}
+                            />
+                          </div>
+                          {/* 78% automated-hold gate marker */}
+                          <span
+                            style={{ left: "78%" }}
+                            className="absolute -top-0.5 -bottom-0.5 w-[2px] -translate-x-1/2 bg-sl-ink"
+                          />
+                        </div>
+                      </div>
+                      <span className="text-xs text-sl-mute tabular-figures">
+                        78% threshold
+                      </span>
+                    </div>
+                  </HintTooltip>
+                </div>
+
+                <p className="text-sm text-sl-ink leading-relaxed max-w-[68ch]">{result.summary}</p>
+
+                {/* Audit & Provenance Strip */}
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-2.5 border-t border-sl-hairline-strong text-xs text-sl-secondary tabular-figures">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-sl-ink">
+                    <ShieldCheck className="w-3.5 h-3.5 text-sl-ink shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    PII scrubbed ({result.privacy_audit.faces_blurred} faces blurred)
+                  </span>
+                  <span>Latency {result.telemetry.latency_ms} ms</span>
+                  <span>Cost ${result.telemetry.estimated_cost_usd.toFixed(5)}</span>
+                  <span className="text-sl-mute">{result.telemetry.models_used.join(" + ")}</span>
+                  <HintTooltip label="Copy full SHA-256 verification digest">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyHash(result.evidence_hash)}
+                      className="min-h-[36px] px-2.5 py-1 rounded-none border border-sl-hairline-strong bg-sl-surface inline-flex items-center gap-1.5 text-xs font-medium text-sl-ink hover:bg-sl-ink hover:text-white whitespace-nowrap transition-colors duration-150"
+                    >
+                      {copiedHash ? (
+                        <>
+                          <Check className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
+                          Copied hash
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
+                          {result.evidence_hash.slice(0, 18)}…
+                        </>
+                      )}
+                    </button>
+                  </HintTooltip>
+                </div>
+              </div>
+
+              <FloorplanOverlay result={result} />
+
+              <DeliveryDiffTable result={result} />
+
+              <SiteWalkLedger
+                result={result}
+                resolvingKey={resolvingKey}
+                busy={busy}
+                onResolveHandoff={(hid, eid, dec) => void handleResolveHandoff(hid, eid, dec)}
+              />
+            </motion.div>
+          )}
+        </div>
+      </div>
+
+      {!busy && result && (
+        <div className="border-t border-sl-hairline-strong divide-y divide-sl-hairline-strong bg-sl-surface min-w-0">
+          <section
+            aria-label="Verified citations and recommended actions"
+            className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-sl-hairline-strong min-w-0"
+          >
+            <div className="p-4 sm:p-5 space-y-3 min-w-0">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-sl-ink">
+                <FileText className="w-4 h-4 text-sl-ink shrink-0" strokeWidth={1.5} aria-hidden="true" />
