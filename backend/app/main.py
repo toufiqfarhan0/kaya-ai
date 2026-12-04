@@ -89,3 +89,101 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     stale_ips = [ip for ip, b in rate_buckets.items() if not b or b[-1] < cutoff]
                     for ip in stale_ips:
                         rate_buckets.pop(ip, None)
+                    bucket = rate_buckets[client_ip]
+                    while bucket and bucket[0] < cutoff:
+                        bucket.popleft()
+                    if len(bucket) >= rpm:
+                        return JSONResponse(
+                            status_code=429,
+                            content={"detail": "Rate limit exceeded; retry shortly."},
+                        )
+                    bucket.append(now)
+
+        response: Response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
+
+    app.state.service = service
+
+    def _require_project(project_id: str) -> None:
+        if not service.store.project_exists(project_id):
+            raise HTTPException(status_code=404, detail=f"Unknown project '{project_id}'")
+
+    def _value_error_http(exc: ValueError) -> HTTPException:
+        msg = str(exc)
+        status = 413 if "exceeds" in msg.lower() or "cap" in msg.lower() else 400
+        return HTTPException(status_code=status, detail=msg)
+
+    @app.get("/api/v1/health")
+    def health() -> dict[str, Any]:
+        try:
+            with service.store._connect() as conn:
+                conn.execute("SELECT 1").fetchone()
+            proj_count = len(service.store.list_projects())
+        except Exception as exc:
+            logger.exception("Health check database failure: %s", exc)
+            raise HTTPException(status_code=503, detail="Database health check failed") from exc
+        return {
+            "status": "ok",
+            "mode": service.settings.mode,
+            "projects_indexed": proj_count,
+        }
+
+    @app.get("/api/v1/projects")
+    def list_projects() -> list[dict[str, Any]]:
+        return service.store.list_projects()
+
+    @app.post("/api/v1/projects/import")
+    def import_project(req: ProjectImportRequest) -> dict[str, Any]:
+        try:
+            return service.store.import_project_bundle(req.model_dump())
+        except ValueError as exc:
+            msg = str(exc)
+            status = 400 if "references unknown zone" in msg else 409
+            raise HTTPException(status_code=status, detail=msg) from exc
+
+    @app.get("/api/v1/project/{project_id}/overview")
+    def project_overview(project_id: str) -> dict[str, Any]:
+        _require_project(project_id)
+        return {
+            "project_id": project_id,
+            "zones": service.store.get_zones(project_id),
+            "po_lines": service.store.get_po_lines(project_id),
+            "schedule": service.store.get_schedule_activities(project_id),
+            "warehouse": service.store.get_warehouse_items(project_id),
+            "open_handoffs": service.store.list_open_handoffs(project_id),
+            "audit_ledger": service.store.list_audit(project_id, limit=25),
+        }
+
+    @app.get("/api/v1/floorplans/{filename}")
+    def get_floorplan(filename: str) -> FileResponse:
+        safe_name = Path(filename).name
+        if not safe_name.lower().endswith(".svg"):
+            raise HTTPException(status_code=400, detail="Only .svg floorplan assets are served.")
+        target = service.settings.data_dir / "floorplans" / safe_name
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="Floorplan not found")
+        return FileResponse(
+            target,
+            media_type="image/svg+xml",
+            headers={
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-cache, must-revalidate",
+            },
+        )
+
+    @app.get("/api/v1/fixtures/{filename}")
+    def get_fixture(filename: str) -> FileResponse:
+        safe_name = Path(filename).name
+        suffix = Path(safe_name).suffix.lower()
+        if suffix not in {".png", ".wav"}:
+            raise HTTPException(status_code=404, detail="Fixture not found")
+        target = service.settings.data_dir / "fixtures" / safe_name
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="Fixture not found")
+        media = "audio/wav" if suffix == ".wav" else "image/png"
+        return FileResponse(target, media_type=media)
+
