@@ -471,3 +471,239 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             )}
           </select>
 
+          {/* Operational KPI Strip — flat hairline dividers without pill boxes */}
+          <div className="flex flex-wrap items-center gap-3 min-w-0 text-xs tabular-figures">
+            <span className="border-l border-sl-hairline-strong pl-3 font-semibold text-sl-ink">
+              {poCount} POs
+            </span>
+
+            {openHandoffCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setRegistryTab("handoffs");
+                  setRegistryOpen(true);
+                }}
+                aria-label={`Review ${openHandoffCount} open handoffs in Registry`}
+                className="border-l border-sl-hairline-strong pl-3 font-bold text-sl-brand underline underline-offset-4 hover:text-sl-ink transition-colors whitespace-nowrap"
+              >
+                {openHandoffCount} open
+              </button>
+            ) : (
+              <span className="border-l border-sl-hairline-strong pl-3 font-semibold text-sl-ink whitespace-nowrap">
+                0 open
+              </span>
+            )}
+
+            <span className="border-l border-sl-hairline-strong pl-3 font-semibold text-sl-secondary whitespace-nowrap">
+              {modelModeLabel} mode
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setRegistryTab(openHandoffCount > 0 ? "handoffs" : "po_lines");
+              setRegistryOpen(true);
+            }}
+          >
+            <Database className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+            <span>Registry</span>
+          </Button>
+          <Button
+            type="button"
+            variant="brand"
+            size="sm"
+            onClick={() => {
+              setRegistryTab("import");
+              setRegistryOpen(true);
+            }}
+          >
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <span>Import project</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Horizontal Flush Dispatch Bar (2 rows of 3 full-width readable cells — zero truncation) */}
+      <div
+        role="region"
+        aria-label="Field verification scenarios"
+        className="border-b border-sl-hairline-strong bg-sl-recessed min-w-0"
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-y sm:divide-y-0 sm:grid-flow-row border-sl-hairline-strong min-w-0">
+          {WORKBENCH_PRESETS.map((preset) => {
+            const isSelected = activeScenarioId === preset.id;
+            const isCriticalPreset = preset.severity === "critical";
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                disabled={busy}
+                aria-pressed={isSelected}
+                onClick={() => void handleRunDemo(preset.id)}
+                className={`flex items-center justify-between gap-2 min-w-0 min-h-[40px] px-3.5 py-2 rounded-none border-b border-r border-sl-hairline-strong text-xs transition-colors duration-150 disabled:opacity-50 ${
+                  isSelected
+                    ? isCriticalPreset
+                      ? "bg-sl-surface text-sl-ink font-bold shadow-[inset_0_-2px_0_0_rgb(var(--sl-brand))]"
+                      : "bg-sl-surface text-sl-ink font-bold shadow-[inset_0_-2px_0_0_rgb(var(--sl-ink))]"
+                    : "bg-sl-recessed text-sl-secondary hover:bg-sl-surface hover:text-sl-ink"
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-none shrink-0 ${PRESET_DOT_CLASSES[preset.severity]}`}
+                  />
+                  <span className="truncate">{preset.label}</span>
+                </span>
+                <span
+                  className={`tabular-figures text-xs shrink-0 whitespace-nowrap ${PRESET_BADGE_CLASSES[preset.severity]}`}
+                >
+                  {preset.badge}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 min-w-0">
+        <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-sl-hairline-strong min-w-0 bg-sl-surface flex flex-col justify-between">
+          <FieldCapture
+            activeProjectId={activeProjectId}
+            activeTab={activeTab}
+            activeScenarioId={activeScenarioId}
+            hasResult={Boolean(result)}
+            suggestedTags={suggestedTags}
+            zoneOptions={overview?.zones.map((z) => z.zone_id) ?? []}
+            poOptions={Array.from(
+              new Set(
+                (overview?.po_lines ?? [])
+                  .map((p) => String(p.po_id ?? ""))
+                  .filter(Boolean)
+              )
+            )}
+            onTabChange={setActiveTab}
+            busy={busy}
+            onRunDemo={(id) => void handleRunDemo(id)}
+            onUploadEquipment={(f, zone) =>
+              void runAction(() =>
+                uploadEquipmentPhoto(f, zone || undefined, undefined, activeProjectId)
+              )
+            }
+            onUploadSlip={(f, po) =>
+              void runAction(() => uploadPackingSlip(f, po || undefined, activeProjectId))
+            }
+            onUploadAudio={(f) => void runAction(() => uploadSiteWalkAudio(f, activeProjectId))}
+            onSubmitTranscript={(txt) =>
+              void runAction(() => processTranscriptMemo(txt, activeProjectId))
+            }
+            onLocateMaterial={(q) => void runAction(() => locateMaterial(q, activeProjectId))}
+          />
+
+          <div className="border-t border-sl-hairline-strong bg-sl-recessed px-4 py-3.5 space-y-2 text-xs">
+            <div className="font-bold text-sl-ink">
+              Verification envelope
+            </div>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+              <div>
+                <dt className="text-sl-mute">Confidence gate</dt>
+                <dd className="font-semibold text-sl-ink tabular-figures">78% auto-hold</dd>
+              </div>
+              <div>
+                <dt className="text-sl-mute">Indexed zones</dt>
+                <dd className="font-semibold text-sl-ink tabular-figures">
+                  {overview?.zones.length ?? 0} zones
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sl-mute">Privacy filter</dt>
+                <dd className="font-semibold text-sl-ink">Local OpenCV</dd>
+              </div>
+              <div>
+                <dt className="text-sl-mute">Ledger hash</dt>
+                <dd className="font-semibold text-sl-ink">SHA-256</dd>
+              </div>
+            </dl>
+          </div>
+        </aside>
+
+        <div className="lg:col-span-8 min-w-0 divide-y divide-sl-hairline-strong bg-sl-surface">
+          {errorMsg && (
+            <div
+              role="alert"
+              className="border border-sl-brand bg-sl-brand-tint p-4 rounded-none m-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-sm font-bold text-sl-ink">
+                    {isNetworkError ? (
+                      <>
+                        FastAPI verification backend unreachable on{" "}
+                        <span className="tabular-figures text-xs font-semibold">127.0.0.1:8000</span>
+                      </>
+                    ) : (
+                      "Verification request rejected by SiteLens API"
+                    )}
+                  </div>
+                  <p className="text-xs text-sl-secondary leading-relaxed break-words">
+                    {errorMsg}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button variant="outline" size="sm" onClick={() => setErrorMsg(null)}>
+                    Dismiss
+                  </Button>
+                  {lastFailedRetryRef.current && (
+                    <Button
+                      variant="brand"
+                      size="sm"
+                      onClick={() => {
+                        setErrorMsg(null);
+                        const retryFn = lastFailedRetryRef.current;
+                        if (retryFn) void retryFn();
+                      }}
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      Retry check
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {isNetworkError && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-none border border-sl-cmd-border bg-sl-cmd-surface px-3 py-2 text-xs text-white">
+                  <div className="flex items-center gap-2 min-w-0 font-mono">
+                    <Terminal className="w-3.5 h-3.5 text-sl-brand-bright shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <code className="truncate">{UVICORN_LAUNCH_CMD}</code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyLaunchCmd()}
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-none border border-sl-cmd-border bg-sl-cmd px-2.5 py-1 text-xs font-semibold text-white hover:border-sl-brand-bright whitespace-nowrap transition-colors duration-150 shrink-0"
+                  >
+                    {copiedCmd ? (
+                      <>
+                        <Check className="w-3 h-3 text-sl-brand-bright" strokeWidth={1.75} aria-hidden="true" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
+                        Copy command
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {busy && <LoadingSkeleton />}
+
+          {!busy && !result && (
