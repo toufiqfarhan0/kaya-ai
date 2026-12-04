@@ -266,3 +266,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return service.process_site_walk_audio(
                 project_id=req.project_id,
                 audio_path_or_b64=req.audio_path_or_b64,
+                speaker_role=req.speaker_role,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise _value_error_http(exc) from exc
+
+    @app.post("/api/v1/process-site-walk/upload", response_model=SiteLensResponse)
+    async def process_site_walk_upload(
+        file: Annotated[UploadFile, File()],
+        project_id: Annotated[str, Form(min_length=1, max_length=64)] = "PROJ-HORIZON-DC1",
+        speaker_role: Annotated[str, Form(max_length=120)] = "SUPT-01",
+    ) -> SiteLensResponse:
+        await run_in_threadpool(_require_project, project_id)
+        raw = await _read_bounded_upload(file, MAX_AUDIO_BYTES, "Audio")
+        if len(raw) < 12 or raw[:4] != b"RIFF" or raw[8:12] != b"WAVE":
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported audio file; upload a valid RIFF/WAVE (.wav) recording.",
+            )
+        b64 = f"data:audio/wav;base64,{base64.b64encode(raw).decode('ascii')}"
+        try:
+            return await run_in_threadpool(
+                service.process_site_walk_audio,
+                project_id=project_id,
+                audio_path_or_b64=b64,
+                speaker_role=speaker_role,
+            )
+        except ValueError as exc:
+            raise _value_error_http(exc) from exc
+
+    @app.get("/api/v1/locate-material", response_model=SiteLensResponse)
+    def locate_material_endpoint(
+        query: Annotated[str, Query(min_length=1, max_length=160)],
+        project_id: Annotated[str, Query(min_length=1, max_length=64)] = "PROJ-HORIZON-DC1",
+    ) -> SiteLensResponse:
+        _require_project(project_id)
+        return service.locate_material(project_id=project_id, query=query)
+
+    @app.post("/api/v1/resolve-handoff", response_model=SiteLensResponse)
+    def resolve_handoff_endpoint(req: ResolveHandoffRequest) -> SiteLensResponse:
+        try:
+            return service.resolve_human_handoff(req)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @app.post("/api/v1/demo/{scenario_id}", response_model=SiteLensResponse)
+    def run_demo(scenario_id: str) -> SiteLensResponse:
+        try:
+            return service.run_demo_scenario(scenario_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    return app
+
+
+app = create_app()
