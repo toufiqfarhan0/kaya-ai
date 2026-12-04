@@ -76,3 +76,81 @@ def seed_database(db_path: Path = DEFAULT_DB_PATH, data_dir: Path = DATA_DIR) ->
                         line["model"],
                         line["serial"],
                         line["description"],
+                        int(line["ordered_qty"]),
+                        int(line["previously_received_qty"]),
+                        line["unit"],
+                        line["expected_zone_id"],
+                        line.get("submittal_id"),
+                        line.get("expected_voltage", "N/A"),
+                    ),
+                )
+
+        for sub in submittals:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO submittals (
+                    submittal_id, project_id, title, csi_division, status, page_count, key_specs_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    sub["submittal_id"],
+                    project_id,
+                    sub["title"],
+                    sub["csi_division"],
+                    sub["status"],
+                    int(sub["page_count"]),
+                    json.dumps(sub["key_specs"]),
+                ),
+            )
+
+        for act in schedule:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO schedule_activities (
+                    activity_id, project_id, title, zone_id, linked_tags_json,
+                    planned_finish, float_days, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    act["activity_id"],
+                    project_id,
+                    act["title"],
+                    act["zone_id"],
+                    json.dumps(act["linked_tags"]),
+                    act["planned_finish"],
+                    int(act["float_days"]),
+                    act["status"],
+                ),
+            )
+
+        for inv in inventory:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO warehouse_inventory (
+                    inventory_id, project_id, asset_tag, po_id, po_line,
+                    storage_zone_id, rack_or_bay, status, target_zone_id, scheduled_activity_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    inv["inventory_id"],
+                    project_id,
+                    inv["asset_tag"],
+                    inv["po_id"],
+                    int(inv["po_line"]),
+                    inv["storage_zone_id"],
+                    inv["rack_or_bay"],
+                    inv["status"],
+                    inv["target_zone_id"],
+                    inv["scheduled_activity_id"],
+                ),
+            )
+
+    return store
+
+
+if __name__ == "__main__":
+    from app.config import Settings
+
+    target_db = Settings.from_env().db_path
+    seed_database(target_db)
+    print(f"Seeded SiteLens SQLite database at {target_db}")
