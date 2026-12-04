@@ -1,0 +1,40 @@
+[
+  {
+    "submittal_id": "SUB-2301",
+    "title": "Air-Cooled Scroll Chillers (CGAM-120)",
+    "csi_division": "23 64 26",
+    "status": "APPROVED",
+    "page_count": 18,
+    "key_specs": {
+      "voltage": "480V",
+      "phase": "3-Phase",
+      "cooling_capacity_tons": 120,
+      "vibration_isolation": "Spring Isolators Required on Penthouse"
+    }
+  },
+  {
+    "submittal_id": "SUB-2601",
+    "title": "480V Main Switchboard & Level 2 Panelboards",
+    "csi_division": "26 24 13",
+    "status": "APPROVED_AS_NOTED",
+    "page_count": 24,
+    "key_specs": {
+      "main_voltage": "480V",
+      "short_circuit_kaic": 65,
+      "panel_branch_voltage": "208V",
+      "neutral_lug_kit": "Copper 400A Required"
+    }
+  },
+  {
+    "submittal_id": "SUB-2604",
+    "title": "1000kW Standby Diesel Generator Set",
+    "csi_division": "26 32 13",
+    "status": "APPROVED",
+    "page_count": 32,
+    "key_specs": {
+      "voltage": "480V",
+      "rating_kw": 1000,
+      "enclosure": "Level 2 Sound Attenuated"
+    }
+  }
+]
