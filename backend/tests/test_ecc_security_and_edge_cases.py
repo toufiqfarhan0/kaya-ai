@@ -219,25 +219,24 @@ def test_invalid_wav_rejected_with_400_and_api_key_rate_limit_work(tmp_path: Pat
     )
     assert ok_get.status_code == 200
     ok_auth = guarded.post(
-        "/api/v1/demo/gen01_verified",
+        "/api/v1/demo/sitewalk_audio",
         headers={"Authorization": "Bearer secret-site-token"},
     )
     assert ok_auth.status_code == 200
     assert (
         guarded.post(
-            "/api/v1/demo/gen01_verified",
+            "/api/v1/demo/sitewalk_audio",
             headers={"Authorization": "Bearer secret-site-token"},
         ).status_code
         == 200
     )
-    # 4th counted non-health request within 60s exceeds rpm=3
-    assert (
-        guarded.post(
-            "/api/v1/demo/gen01_verified",
-            headers={"Authorization": "Bearer secret-site-token"},
-        ).status_code
-        == 429
+    # 4th counted non-health request within 60s exceeds rpm=3 (overview + 2 locate/walk = 3)
+    limited = guarded.post(
+        "/api/v1/demo/sitewalk_audio",
+        headers={"Authorization": "Bearer secret-site-token"},
     )
+    assert limited.status_code == 429
+    assert limited.headers.get("X-Content-Type-Options") == "nosniff"
 
 
 def test_sitewalk_stopwords_delivery_pii_and_inprocess_mcp_tools(

@@ -7,9 +7,9 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-plex)", "system-ui", "sans-serif"],
-        display: ["var(--font-plex)", "system-ui", "sans-serif"],
-        mono: ["var(--font-plex)", "system-ui", "sans-serif"],
+        sans: ["General Sans", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["General Sans", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["var(--font-geist-mono)", "Geist Mono", "ui-monospace", "monospace"],
       },
       colors: {
         sl: {
@@ -37,7 +37,15 @@ const config: Config = {
           "ok-tint": withOpacity("--sl-ok-tint"),
           warn: withOpacity("--sl-warn"),
           "warn-tint": withOpacity("--sl-warn-tint"),
+          hold: withOpacity("--sl-hold"),
+          "hold-tint": withOpacity("--sl-hold-tint"),
         },
+      },
+      borderRadius: {
+        card: "var(--radius-card)",
+        inner: "var(--radius-input)",
+        pill: "var(--radius-stock)",
+        stock: "var(--radius-stock)",
       },
     },
   },

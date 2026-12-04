@@ -107,19 +107,19 @@ const VERDICT_BANNER_CLASSES: Record<
   }
 > = {
   critical: {
-    container: "border-b border-sl-brand/35 bg-sl-brand-tint",
-    headline: "text-sl-brand",
+    container: "border-b border-sl-hold/30 bg-sl-hold-tint",
+    headline: "text-sl-hold",
+    meterFill: "bg-sl-hold",
+    dot: "bg-sl-hold",
+  },
+  ok: {
+    container: "border-b border-sl-hairline bg-sl-recessed",
+    headline: "text-sl-ink",
     meterFill: "bg-sl-brand",
     dot: "bg-sl-brand",
   },
-  ok: {
-    container: "border-b border-sl-hairline-strong bg-sl-recessed",
-    headline: "text-sl-ink",
-    meterFill: "bg-sl-ink",
-    dot: "bg-sl-ink",
-  },
   warn: {
-    container: "border-b border-sl-hairline-strong bg-sl-recessed",
+    container: "border-b border-sl-hairline bg-sl-recessed",
     headline: "text-sl-ink",
     meterFill: "bg-sl-secondary",
     dot: "bg-sl-secondary",
@@ -127,14 +127,14 @@ const VERDICT_BANNER_CLASSES: Record<
 };
 
 const PRESET_DOT_CLASSES: Record<PresetSeverity, string> = {
-  critical: "bg-sl-brand",
-  ok: "bg-sl-ink",
+  critical: "bg-sl-hold",
+  ok: "bg-sl-brand",
   warn: "bg-sl-secondary",
 };
 
 const PRESET_BADGE_CLASSES: Record<PresetSeverity, string> = {
-  critical: "text-sl-brand font-semibold",
-  ok: "text-sl-ink font-semibold",
+  critical: "text-sl-hold font-medium",
+  ok: "text-sl-brand font-medium",
   warn: "text-sl-secondary font-medium",
 };
 
@@ -275,11 +275,17 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
   );
 
   useEffect(() => {
+    void refreshOverview("PROJ-HORIZON-DC1", undefined, false);
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (params.has("blank") && params.get("demo") !== "1") {
         const seq = ++actionSeqRef.current;
         void refreshOverview("PROJ-HORIZON-DC1", seq, true);
+        return;
+      }
+      const reqScenario = params.get("scenario");
+      if (reqScenario && reqScenario in SCENARIO_TAB_MAP) {
+        void handleRunDemo(reqScenario);
         return;
       }
     }
@@ -435,7 +441,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
     : false;
 
   return (
-    <div className="rounded-none border border-sl-ink bg-sl-surface overflow-hidden min-w-0">
+    <div className="co-stock overflow-hidden min-w-0">
       <p className="sr-only" role="status" aria-live="polite">
         {busy
           ? `Running verification check for ${activeProjectId}`
@@ -445,11 +451,11 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
       </p>
 
       {/* Top Instrument & KPI Control Bar */}
-      <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-3 border-b border-sl-hairline-strong bg-sl-surface px-4 py-3 min-w-0">
-        <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto min-w-0">
+      <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-3 border-b border-sl-hairline bg-sl-surface px-5 py-3.5 min-w-0">
+        <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto min-w-0">
           <label
             htmlFor="active-project-select"
-            className="text-xs font-semibold text-sl-mute shrink-0"
+            className="text-xs font-medium text-sl-mute shrink-0"
           >
             Project
           </label>
@@ -458,7 +464,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             aria-label="Active project"
             value={activeProjectId}
             onChange={(e) => void handleSelectProject(e.target.value)}
-            className="min-h-[36px] w-full sm:w-auto lg:max-w-[260px] xl:max-w-[320px] max-w-full truncate rounded-none border border-sl-hairline-strong bg-sl-surface px-2.5 py-1 text-xs font-semibold text-sl-ink outline-none focus:border-sl-ink"
+            className="min-h-[38px] w-full sm:w-auto lg:max-w-[260px] xl:max-w-[320px] max-w-full truncate rounded-inner border border-sl-hairline-strong bg-sl-surface px-3 py-1.5 text-xs font-medium text-sl-ink focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
           >
             {projects.length === 0 ? (
               <option value={activeProjectId}>{activeProjectId}</option>
@@ -485,7 +491,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                   setRegistryOpen(true);
                 }}
                 aria-label={`Review ${openHandoffCount} open handoffs in Registry`}
-                className="border-l border-sl-hairline-strong pl-3 font-bold text-sl-brand underline underline-offset-4 hover:text-sl-ink transition-colors whitespace-nowrap"
+                className="border-l border-sl-hairline-strong pl-3 font-medium text-sl-hold underline underline-offset-4 hover:text-sl-ink transition-colors whitespace-nowrap"
               >
                 {openHandoffCount} open
               </button>
@@ -533,9 +539,9 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
       <div
         role="region"
         aria-label="Field verification scenarios"
-        className="border-b border-sl-hairline-strong bg-sl-recessed min-w-0"
+        className="border-b border-sl-hairline bg-sl-recessed min-w-0"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-y sm:divide-y-0 sm:grid-flow-row border-sl-hairline-strong min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-y sm:divide-y-0 sm:grid-flow-row min-w-0">
           {WORKBENCH_PRESETS.map((preset) => {
             const isSelected = activeScenarioId === preset.id;
             const isCriticalPreset = preset.severity === "critical";
@@ -546,18 +552,18 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                 disabled={busy}
                 aria-pressed={isSelected}
                 onClick={() => void handleRunDemo(preset.id)}
-                className={`flex items-center justify-between gap-2 min-w-0 min-h-[40px] px-3.5 py-2 rounded-none border-b border-r border-sl-hairline-strong text-xs transition-colors duration-150 disabled:opacity-50 ${
+                className={`flex items-center justify-between gap-2 min-w-0 min-h-[42px] px-4 py-2 border-b border-r border-sl-hairline text-xs transition-colors duration-150 disabled:opacity-55 ${
                   isSelected
                     ? isCriticalPreset
-                      ? "bg-sl-surface text-sl-ink font-bold shadow-[inset_0_-2px_0_0_rgb(var(--sl-brand))]"
-                      : "bg-sl-surface text-sl-ink font-bold shadow-[inset_0_-2px_0_0_rgb(var(--sl-ink))]"
+                      ? "bg-sl-surface text-sl-ink font-medium shadow-[inset_0_-2px_0_0_rgb(var(--sl-hold))]"
+                      : "bg-sl-surface text-sl-ink font-medium shadow-[inset_0_-2px_0_0_rgb(var(--sl-brand))]"
                     : "bg-sl-recessed text-sl-secondary hover:bg-sl-surface hover:text-sl-ink"
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <span
                     aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-none shrink-0 ${PRESET_DOT_CLASSES[preset.severity]}`}
+                    className={`h-2 w-2 rounded-full shrink-0 ${PRESET_DOT_CLASSES[preset.severity]}`}
                   />
                   <span className="truncate">{preset.label}</span>
                 </span>
@@ -573,7 +579,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 min-w-0">
-        <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-sl-hairline-strong min-w-0 bg-sl-surface flex flex-col justify-between">
+        <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-sl-hairline min-w-0 bg-sl-surface flex flex-col justify-between">
           <FieldCapture
             activeProjectId={activeProjectId}
             activeTab={activeTab}
@@ -606,8 +612,8 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             onLocateMaterial={(q) => void runAction(() => locateMaterial(q, activeProjectId))}
           />
 
-          <div className="border-t border-sl-hairline-strong bg-sl-recessed px-4 py-3.5 space-y-2 text-xs">
-            <div className="font-bold text-sl-ink">
+          <div className="border-t border-sl-hairline bg-sl-recessed px-5 py-4 space-y-2.5 text-xs">
+            <div className="font-medium text-sl-ink">
               Verification envelope
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
@@ -633,11 +639,11 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
           </div>
         </aside>
 
-        <div className="lg:col-span-8 min-w-0 divide-y divide-sl-hairline-strong bg-sl-surface">
+        <div className="lg:col-span-8 min-w-0 divide-y divide-sl-hairline bg-sl-surface">
           {errorMsg && (
             <div
               role="alert"
-              className="border border-sl-brand bg-sl-brand-tint p-4 rounded-none m-4 space-y-3"
+              className="rounded-inner border border-sl-hold/40 bg-sl-hold-tint p-4 m-4 space-y-3"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
@@ -677,7 +683,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
               </div>
 
               {isNetworkError && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-none border border-sl-cmd-border bg-sl-cmd-surface px-3 py-2 text-xs text-white">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-sl-cmd px-3.5 py-2.5 text-xs text-white">
                   <div className="flex items-center gap-2 min-w-0 font-mono">
                     <Terminal className="w-3.5 h-3.5 text-sl-brand-bright shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <code className="truncate">{UVICORN_LAUNCH_CMD}</code>
@@ -685,7 +691,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                   <button
                     type="button"
                     onClick={() => void handleCopyLaunchCmd()}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-none border border-sl-cmd-border bg-sl-cmd px-2.5 py-1 text-xs font-semibold text-white hover:border-sl-brand-bright whitespace-nowrap transition-colors duration-150 shrink-0"
+                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-stock border border-sl-cmd-border bg-sl-cmd-surface px-3 py-1 text-xs font-medium text-white hover:border-sl-brand-bright whitespace-nowrap transition-colors duration-150 shrink-0"
                   >
                     {copiedCmd ? (
                       <>
@@ -758,15 +764,15 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-              className="divide-y divide-sl-hairline-strong min-w-0"
+              className="divide-y divide-sl-hairline min-w-0"
             >
               {/* Verdict Header */}
-              <div className={`p-4 sm:p-5 space-y-3.5 ${verdictStyles.container}`}>
+              <div className={`p-5 space-y-3.5 ${verdictStyles.container}`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     {verdictTone === "ok" ? (
                       <CheckCircle2
-                        className="w-4 h-4 text-sl-ink shrink-0"
+                        className="w-4 h-4 text-sl-brand shrink-0"
                         strokeWidth={1.75}
                         aria-hidden="true"
                       />
@@ -778,17 +784,17 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                       />
                     ) : (
                       <AlertOctagon
-                        className="w-4 h-4 text-sl-brand shrink-0"
+                        className="w-4 h-4 text-sl-hold shrink-0"
                         strokeWidth={1.75}
                         aria-hidden="true"
                       />
                     )}
                     <span
-                      className={`text-sm sm:text-base font-bold break-words ${verdictStyles.headline}`}
+                      className={`text-sm sm:text-base font-medium break-words ${verdictStyles.headline}`}
                     >
                       {formatVerdictHeadline(result.verdict)}
                     </span>
-                    <span className="tabular-figures text-xs font-semibold border-l border-sl-hairline-strong pl-2.5 text-sl-secondary">
+                    <span className="tabular-figures text-xs font-medium border-l border-sl-hairline-strong pl-2.5 text-sl-secondary">
                       {result.verdict}
                     </span>
                   </div>
@@ -798,17 +804,17 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                       tabIndex={0}
                       role="note"
                       aria-label="Confidence score and 78% automated hold threshold"
-                      className="flex flex-col items-end gap-1 shrink-0 cursor-help text-left rounded-none px-1.5 py-1 -mx-1.5 -my-1 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-brand"
+                      className="flex flex-col items-end gap-1 shrink-0 cursor-help text-left rounded-inner px-2 py-1 -mx-2 -my-1 whitespace-nowrap"
                     >
                       <div className="flex items-center gap-2.5 tabular-figures text-xs">
-                        <span className="text-sl-ink font-semibold">
+                        <span className="text-sl-ink font-medium">
                           Confidence {confPct}%
                         </span>
                         <div
-                          className="relative w-24 sm:w-28 h-2 rounded-none bg-sl-surface border border-sl-ink"
+                          className="relative w-24 sm:w-28 h-2.5 rounded-inner bg-sl-surface border border-sl-hairline-strong"
                           aria-hidden="true"
                         >
-                          <div className="w-full h-full overflow-hidden">
+                          <div className="w-full h-full overflow-hidden rounded-inner">
                             <div
                               style={{ transform: `scaleX(${Math.max(0, Math.min(1, confPct / 100))})` }}
                               className={`h-full w-full origin-left transition-transform duration-300 [transition-timing-function:var(--ease-out)] ${verdictStyles.meterFill}`}
@@ -831,9 +837,9 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                 <p className="text-sm text-sl-ink leading-relaxed max-w-[68ch]">{result.summary}</p>
 
                 {/* Audit & Provenance Strip */}
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-2.5 border-t border-sl-hairline-strong text-xs text-sl-secondary tabular-figures">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-sl-ink">
-                    <ShieldCheck className="w-3.5 h-3.5 text-sl-ink shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-2.5 border-t border-sl-hairline text-xs text-sl-secondary tabular-figures">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-sl-ink">
+                    <ShieldCheck className="w-3.5 h-3.5 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     PII scrubbed ({result.privacy_audit.faces_blurred} faces blurred)
                   </span>
                   <span>Latency {result.telemetry.latency_ms} ms</span>
@@ -843,7 +849,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                     <button
                       type="button"
                       onClick={() => void handleCopyHash(result.evidence_hash)}
-                      className="min-h-[36px] px-2.5 py-1 rounded-none border border-sl-hairline-strong bg-sl-surface inline-flex items-center gap-1.5 text-xs font-medium text-sl-ink hover:bg-sl-ink hover:text-white whitespace-nowrap transition-colors duration-150"
+                      className="min-h-[36px] px-3 py-1 co-btn-card inline-flex items-center gap-1.5 text-xs font-medium text-sl-ink whitespace-nowrap"
                     >
                       {copiedHash ? (
                         <>
@@ -877,25 +883,25 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
       </div>
 
       {!busy && result && (
-        <div className="border-t border-sl-hairline-strong divide-y divide-sl-hairline-strong bg-sl-surface min-w-0">
+        <div className="border-t border-sl-hairline divide-y divide-sl-hairline bg-sl-surface min-w-0">
           <section
             aria-label="Verified citations and recommended actions"
-            className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-sl-hairline-strong min-w-0"
+            className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-sl-hairline min-w-0"
           >
-            <div className="p-4 sm:p-5 space-y-3 min-w-0">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-sl-ink">
-                <FileText className="w-4 h-4 text-sl-ink shrink-0" strokeWidth={1.5} aria-hidden="true" />
+            <div className="p-5 space-y-3 min-w-0">
+              <h2 className="flex items-center gap-2 text-sm font-medium text-sl-ink">
+                <FileText className="w-4 h-4 text-sl-brand shrink-0" strokeWidth={1.5} aria-hidden="true" />
                 Authoritative Sources Cited
               </h2>
               {result.citations.length === 0 ? (
                 <p className="text-xs text-sl-mute">No external source citations recorded.</p>
               ) : (
-                <ul className="divide-y divide-sl-hairline border-t border-b border-sl-hairline-strong text-xs">
+                <ul className="divide-y divide-sl-hairline border-t border-b border-sl-hairline text-xs">
                   {result.citations.map((c, idx) => (
                     <li key={`${c.source_type}-${c.doc_id}-${idx}`} className="py-2.5 min-w-0">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <span className="font-semibold text-sl-ink break-all tabular-figures">{c.doc_id}</span>
-                        <span className="bg-sl-recessed border border-sl-hairline-strong px-2 py-0.5 text-xs text-sl-ink font-medium">
+                        <span className="font-medium text-sl-ink break-all tabular-figures">{c.doc_id}</span>
+                        <span className="rounded-stock border border-sl-hairline bg-sl-recessed px-2 py-0.5 text-xs text-sl-secondary font-medium">
                           {formatSourceLabel(c.source_type)}
                         </span>
                       </div>
@@ -908,12 +914,12 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
               )}
             </div>
 
-            <div className="p-4 sm:p-5 space-y-3 min-w-0">
-              <h2 className="text-sm font-bold text-sl-ink">Recommended Field Actions</h2>
+            <div className="p-5 space-y-3 min-w-0">
+              <h2 className="text-sm font-medium text-sl-ink">Recommended Field Actions</h2>
               {result.recommended_actions.length === 0 ? (
                 <p className="text-xs text-sl-mute">No pending actions required.</p>
               ) : (
-                <ul className="divide-y divide-sl-hairline border-t border-b border-sl-hairline-strong text-xs">
+                <ul className="divide-y divide-sl-hairline border-t border-b border-sl-hairline text-xs">
                   {result.recommended_actions.map((a, idx) => {
                     const isClear = a.action.startsWith("CLEAR_") || a.action.startsWith("APPROVE_");
                     const isHold =
@@ -926,15 +932,15 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                     return (
                       <li key={`${a.action}-${a.target}-${idx}`} className="py-2.5 min-w-0">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-sl-ink break-words">
+                          <span className="font-medium text-sl-ink break-words">
                             {formatActionHeadline(a.action)}
                           </span>
                           <span
-                            className={`text-xs font-semibold whitespace-nowrap px-2 py-0.5 rounded-none ${
+                            className={`text-xs font-medium whitespace-nowrap px-2.5 py-0.5 rounded-stock ${
                               isHold
-                                ? "bg-sl-brand text-white"
+                                ? "bg-sl-hold-tint text-sl-hold border border-sl-hold/40"
                                 : isClear
-                                  ? "bg-sl-ink text-white"
+                                  ? "bg-sl-cmd text-white"
                                   : "bg-sl-recessed text-sl-ink border border-sl-hairline-strong"
                             }`}
                           >

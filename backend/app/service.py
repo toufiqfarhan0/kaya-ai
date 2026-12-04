@@ -112,18 +112,20 @@ class SiteLensService:
         query: str,
     ) -> SiteLensResponse:
         t0 = time.perf_counter()
-        elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
-        return locate_warehouse_material(
+        resp = locate_warehouse_material(
             self.store,
             project_id=project_id,
             query=query,
-            latency_ms=elapsed_ms,
+            latency_ms=1,
         )
+        resp.telemetry.latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+        return resp
 
     def resolve_human_handoff(self, req: ResolveHandoffRequest) -> SiteLensResponse:
         t0 = time.perf_counter()
-        elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
-        return resolve_handoff_action(self.store, req, latency_ms=elapsed_ms)
+        resp = resolve_handoff_action(self.store, req, latency_ms=1)
+        resp.telemetry.latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
+        return resp
 
     def run_demo_scenario(self, scenario_id: str) -> SiteLensResponse:
         """Execute a live pipeline against a real synthetic Project Horizon fixture."""

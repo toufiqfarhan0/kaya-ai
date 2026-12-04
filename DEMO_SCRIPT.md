@@ -1,13 +1,13 @@
 # SiteLens: Round 1 demo video script (under 5 minutes)
 
 Prep before recording:
-1. Run `.\run.ps1` (ensure `.env` has `SITELENS_MODE=hybrid` or `local`, and `http://127.0.0.1:3000/?demo=1` loads cleanly).
+1. Run `.\run.ps1` (ensure `.env` has `SITELENS_MODE=hybrid` or `local`, and `http://127.0.0.1:3000/workbench` loads cleanly).
 2. Keep a terminal ready to show `pytest` and MCP `stdio` output, and keep `McpInspectorDrawer` ready to expand.
 
 ---
 
 ### 0:00 – 0:35 | Hook and problem statement
-- Visual: Start on Slide 2 or a split view of Project Horizon POs and drawings, then open `http://127.0.0.1:3000/?demo=1`.
+- Visual: Start on Slide 2 or a split view of Project Horizon POs and drawings, then open `http://127.0.0.1:3000/workbench`.
 - Say: *"On a 12MW data center build, bolting a 4-ton chiller onto Level 3 instead of Level 4 costs \$50,000 in crane rework. Amber already holds every PO, drawing, and schedule. SiteLens gives Amber eyes and ears on site so crews get cited answers in seconds."*
 
 ### 0:35 – 1:45 | Live demo 1: spatial check (`CH-4B` in Room 302)

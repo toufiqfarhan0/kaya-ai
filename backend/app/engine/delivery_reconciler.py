@@ -180,8 +180,14 @@ def reconcile_delivery(
     all_po_lines = store.get_po_lines(project_id)
     target_po = observation.po_id.upper()
     po_lines = [r for r in all_po_lines if str(r["po_id"]).upper() == target_po]
-    resolved_po_id = str(po_lines[0]["po_id"]) if po_lines else observation.po_id
-    if not po_lines or not observation.lines or should_escalate_to_human(observation.ocr_quality, 1):
+    clean_po_obs = scrub_pii_text(observation.po_id, default_role="DRIVER-ANON").clean_text
+    resolved_po_id = str(po_lines[0]["po_id"]) if po_lines else clean_po_obs
+    effective_conf = clamp_confidence(0.94 * observation.ocr_quality)
+    if (
+        not po_lines
+        or not observation.lines
+        or should_escalate_to_human(min(observation.ocr_quality, effective_conf), 1)
+    ):
         handoff_id = f"ho_{uuid.uuid4().hex[:10]}"
         reason = (
             f"PO '{resolved_po_id}' not found in {project_id}."

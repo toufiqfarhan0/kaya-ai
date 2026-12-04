@@ -42,24 +42,24 @@ interface Props {
 function ReticleCorners({ active }: { active: boolean }) {
   const tone = active
     ? "border-sl-brand"
-    : "border-sl-brand/50 group-hover:border-sl-brand";
+    : "border-sl-brand/45 group-hover:border-sl-brand";
   return (
     <>
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute top-1.5 left-1.5 w-2.5 h-2.5 border-t-2 border-l-2 transition-colors duration-150 ${tone}`}
+        className={`pointer-events-none absolute top-2 left-2 w-2.5 h-2.5 border-t-2 border-l-2 transition-colors duration-150 ${tone}`}
       />
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute top-1.5 right-1.5 w-2.5 h-2.5 border-t-2 border-r-2 transition-colors duration-150 ${tone}`}
+        className={`pointer-events-none absolute top-2 right-2 w-2.5 h-2.5 border-t-2 border-r-2 transition-colors duration-150 ${tone}`}
       />
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute bottom-1.5 left-1.5 w-2.5 h-2.5 border-b-2 border-l-2 transition-colors duration-150 ${tone}`}
+        className={`pointer-events-none absolute bottom-2 left-2 w-2.5 h-2.5 border-b-2 border-l-2 transition-colors duration-150 ${tone}`}
       />
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute bottom-1.5 right-1.5 w-2.5 h-2.5 border-b-2 border-r-2 transition-colors duration-150 ${tone}`}
+        className={`pointer-events-none absolute bottom-2 right-2 w-2.5 h-2.5 border-b-2 border-r-2 transition-colors duration-150 ${tone}`}
       />
     </>
   );
@@ -252,7 +252,7 @@ export function FieldCapture({
         <div
           role="tablist"
           aria-label="Verification workflow"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-sl-hairline-strong border border-sl-hairline-strong min-w-0"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-1 co-groove p-1 min-w-0"
         >
           {tabs.map((t, idx) => {
             const selected = activeTab === t.id;
@@ -270,8 +270,8 @@ export function FieldCapture({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => handleTabSelect(t.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`relative z-10 min-h-[36px] px-2 py-1.5 rounded-none bg-sl-recessed text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sl-brand ${
-                  selected ? "text-sl-ink font-bold" : "text-sl-mute hover:text-sl-ink"
+                className={`relative z-10 min-h-[38px] px-2.5 py-1.5 rounded-stock text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
+                  selected ? "text-sl-ink" : "text-sl-mute hover:text-sl-ink"
                 }`}
               >
                 {selected && (
@@ -283,7 +283,7 @@ export function FieldCapture({
                         : { type: "spring", stiffness: 520, damping: 38 }
                     }
                     aria-hidden="true"
-                    className="absolute inset-0 -z-10 rounded-none bg-sl-surface border-b-2 border-sl-brand"
+                    className="absolute inset-0 -z-10 rounded-stock bg-sl-surface shadow-[var(--edge-stock),var(--cast-stock)]"
                   />
                 )}
                 <span>{t.label}</span>
@@ -334,12 +334,12 @@ export function FieldCapture({
                   const f = e.dataTransfer.files?.[0];
                   if (f) validateAndSubmitFile(f, "equipment");
                 }}
-                className={`group relative flex items-center justify-between gap-3 min-h-[68px] rounded-none border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sl-brand ${
-                  isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                className={`group relative flex items-center justify-between gap-3 min-h-[72px] rounded-inner border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)] ${
+                  isDisabled ? "cursor-not-allowed opacity-55" : "cursor-pointer"
                 } ${
                   draggingOver === "equipment"
                     ? "border-sl-brand bg-sl-brand-tint"
-                    : "border-sl-hairline-strong bg-sl-recessed hover:border-sl-ink"
+                    : "border-sl-hairline-strong bg-sl-recessed hover:border-sl-brand"
                 }`}
               >
                 <ReticleCorners active={draggingOver === "equipment"} />
@@ -423,12 +423,12 @@ export function FieldCapture({
                   const f = e.dataTransfer.files?.[0];
                   if (f) validateAndSubmitFile(f, "delivery");
                 }}
-                className={`group relative flex items-center justify-between gap-3 min-h-[68px] rounded-none border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sl-brand ${
-                  isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                className={`group relative flex items-center justify-between gap-3 min-h-[72px] rounded-inner border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)] ${
+                  isDisabled ? "cursor-not-allowed opacity-55" : "cursor-pointer"
                 } ${
                   draggingOver === "delivery"
                     ? "border-sl-brand bg-sl-brand-tint"
-                    : "border-sl-hairline-strong bg-sl-recessed hover:border-sl-ink"
+                    : "border-sl-hairline-strong bg-sl-recessed hover:border-sl-brand"
                 }`}
               >
                 <ReticleCorners active={draggingOver === "delivery"} />
@@ -489,12 +489,12 @@ export function FieldCapture({
                   const f = e.dataTransfer.files?.[0];
                   if (f) validateAndSubmitFile(f, "audio");
                 }}
-                className={`group relative flex items-center justify-between gap-3 min-h-[64px] rounded-none border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sl-brand ${
-                  isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                className={`group relative flex items-center justify-between gap-3 min-h-[68px] rounded-inner border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)] ${
+                  isDisabled ? "cursor-not-allowed opacity-55" : "cursor-pointer"
                 } ${
                   draggingOver === "sitewalk"
                     ? "border-sl-brand bg-sl-brand-tint"
-                    : "border-sl-hairline-strong bg-sl-recessed hover:border-sl-ink"
+                    : "border-sl-hairline-strong bg-sl-recessed hover:border-sl-brand"
                 }`}
               >
                 <ReticleCorners active={draggingOver === "sitewalk"} />
@@ -529,7 +529,7 @@ export function FieldCapture({
                   rows={3}
                   value={walkText}
                   onChange={(e) => setWalkText(e.target.value)}
-                  className="w-full rounded-none border border-sl-hairline-strong bg-sl-surface px-3 py-2 text-base sm:text-xs text-sl-ink leading-relaxed outline-none transition-colors duration-150 focus:border-sl-ink"
+                  className="w-full rounded-inner border border-sl-hairline-strong bg-sl-surface px-3.5 py-2.5 text-base sm:text-xs text-sl-ink leading-relaxed transition-[border-color] duration-150 focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                 />
               </div>
 
@@ -579,7 +579,7 @@ export function FieldCapture({
                         setMaterialQuery(tag);
                         onLocateMaterial(tag);
                       }}
-                      className="min-h-[36px] px-2.5 py-1 rounded-none border border-sl-hairline-strong bg-sl-recessed hover:border-sl-ink font-semibold text-xs text-sl-ink tabular-figures transition-colors"
+                      className="min-h-[36px] px-3 py-1 co-btn-card font-medium text-xs text-sl-ink tabular-figures"
                     >
                       {tag}
                     </button>
@@ -599,13 +599,13 @@ export function FieldCapture({
         </div>
 
         {sampleErr && (
-          <p role="alert" className="text-xs text-sl-brand font-semibold">
+          <p role="alert" className="text-xs text-sl-hold font-medium">
             {sampleErr}
           </p>
         )}
 
         {preview && (
-          <div className="flex items-center justify-between gap-2.5 rounded-none border border-sl-hairline-strong bg-sl-recessed p-2.5 text-xs">
+          <div className="flex items-center justify-between gap-2.5 rounded-inner border border-sl-hairline-strong bg-sl-recessed p-2.5 text-xs">
             <div className="flex items-center gap-2.5 min-w-0">
               {preview.url ? (
                 <>
@@ -615,27 +615,27 @@ export function FieldCapture({
                     alt={`Preview of ${preview.name}`}
                     width={48}
                     height={48}
-                    className="h-12 w-12 shrink-0 rounded-none border border-sl-hairline-strong object-cover bg-sl-surface"
+                    className="h-12 w-12 shrink-0 rounded-inner border border-sl-hairline-strong object-cover bg-sl-surface"
                   />
                 </>
               ) : (
-                <span className="h-12 w-12 shrink-0 rounded-none border border-sl-hairline-strong bg-sl-surface flex items-center justify-center">
+                <span className="h-12 w-12 shrink-0 rounded-inner border border-sl-hairline-strong bg-sl-surface flex items-center justify-center">
                   <FileAudio className="w-5 h-5 text-sl-brand" strokeWidth={1.6} aria-hidden="true" />
                 </span>
               )}
               <div className="min-w-0 space-y-1">
-                <div className="text-xs font-semibold text-sl-ink truncate">
+                <div className="text-xs font-medium text-sl-ink truncate">
                   {preview.name}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-sl-mute tabular-figures">
                   <span className="text-xs">{preview.sizeKb} KB</span>
                   <span
-                    className={`inline-flex items-center rounded-none px-2 py-0.5 text-xs font-semibold border ${
+                    className={`inline-flex items-center rounded-stock px-2 py-0.5 text-xs font-medium ${
                       busy
-                        ? "border-sl-brand bg-sl-brand-tint text-sl-brand"
+                        ? "bg-sl-brand-tint text-sl-brand"
                         : hasResult
-                          ? "border-sl-ink bg-sl-surface text-sl-ink"
-                          : "border-sl-hairline-strong bg-sl-surface text-sl-mute"
+                          ? "bg-sl-surface text-sl-ink border border-sl-hairline-strong"
+                          : "bg-sl-surface text-sl-mute"
                     }`}
                   >
                     {busy ? "verifying…" : hasResult ? "sanitized" : "selected"}
@@ -647,7 +647,7 @@ export function FieldCapture({
               type="button"
               onClick={() => setPreview(null)}
               aria-label="Clear uploaded file preview"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-none border border-transparent text-sl-mute hover:text-sl-ink hover:border-sl-hairline-strong hover:bg-sl-surface transition-colors"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-stock text-sl-mute hover:text-sl-ink hover:bg-sl-surface transition-colors"
             >
               <X className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
             </button>

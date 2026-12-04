@@ -146,8 +146,8 @@ function AuditChartTooltip({
   if (!datum) return null;
 
   return (
-    <div className="rounded-none border border-sl-cmd-border bg-sl-cmd px-3 py-2 text-xs text-white space-y-1">
-      <div className="font-semibold text-white">{datum.tool || datum.run}</div>
+    <div className="rounded-inner border border-sl-cmd-border bg-sl-cmd px-3 py-2 text-xs text-white space-y-1 shadow-[var(--shadow-card)]">
+      <div className="font-medium text-white">{datum.tool || datum.run}</div>
       <div className="text-xs text-sl-cmd-mute">{datum.verdict}</div>
       <div className="flex items-center gap-3 pt-0.5 tabular-figures text-xs">
         <span className="text-sl-brand-bright">{datum.latency_ms}ms</span>
@@ -316,7 +316,7 @@ export function ProjectRegistryDialog({
         <div
           role="tablist"
           aria-label="Project registry sections"
-          className="flex flex-wrap items-center gap-0 rounded-none border border-sl-hairline-strong bg-sl-recessed divide-x divide-sl-hairline-strong"
+          className="flex flex-wrap items-center gap-1 co-groove p-1"
         >
           {tabs.map((t, idx) => {
             const active = tab === t.id;
@@ -334,10 +334,10 @@ export function ProjectRegistryDialog({
                 tabIndex={active ? 0 : -1}
                 onClick={() => setTab(t.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`min-h-[38px] px-3 py-1.5 rounded-none text-xs whitespace-nowrap transition-colors duration-150 ${
+                className={`min-h-[36px] px-3 py-1.5 rounded-stock text-xs whitespace-nowrap transition-colors duration-150 ${
                   active
-                    ? "bg-sl-surface text-sl-ink font-bold border-b-2 border-sl-brand"
-                    : "text-sl-secondary font-medium hover:text-sl-ink hover:bg-sl-surface/70"
+                    ? "bg-sl-surface text-sl-ink font-medium shadow-[var(--edge-stock),var(--cast-stock)]"
+                    : "text-sl-secondary font-medium hover:text-sl-ink hover:bg-sl-surface/60"
                 }`}
               >
                 {t.label}
@@ -352,7 +352,7 @@ export function ProjectRegistryDialog({
           aria-labelledby={`${baseId}-tab-${tab}`}
         >
           {tab === "po_lines" && (
-            <div className="overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface">
+            <div className="overflow-x-auto rounded-inner border border-sl-hairline-strong bg-sl-surface">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="bg-sl-recessed text-sl-ink border-b border-sl-hairline-strong text-xs font-semibold">
                   <tr>
@@ -398,7 +398,7 @@ export function ProjectRegistryDialog({
           )}
 
           {tab === "zones" && (
-            <div className="overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface">
+            <div className="overflow-x-auto rounded-inner border border-sl-hairline-strong bg-sl-surface">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="bg-sl-recessed text-sl-ink border-b border-sl-hairline-strong text-xs font-semibold">
                   <tr>
@@ -439,7 +439,7 @@ export function ProjectRegistryDialog({
           )}
 
           {tab === "warehouse" && (
-            <div className="overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface">
+            <div className="overflow-x-auto rounded-inner border border-sl-hairline-strong bg-sl-surface">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="bg-sl-recessed text-sl-ink border-b border-sl-hairline-strong text-xs font-semibold">
                   <tr>
@@ -476,7 +476,7 @@ export function ProjectRegistryDialog({
                           {String(w.target_zone_id ?? "")}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-none border border-sl-hairline-strong bg-sl-recessed text-xs font-medium text-sl-ink">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-stock bg-sl-recessed text-xs font-medium text-sl-ink">
                             {String(w.status ?? "")}
                           </span>
                         </td>
@@ -493,14 +493,14 @@ export function ProjectRegistryDialog({
               {handoffError && (
                 <div
                   role="alert"
-                  className="rounded-none border border-sl-brand bg-sl-brand-tint px-3.5 py-2.5 text-xs font-semibold text-sl-brand"
+                  className="rounded-inner border border-sl-hold/40 bg-sl-hold-tint px-3.5 py-2.5 text-xs font-medium text-sl-hold"
                 >
                   {handoffError}
                 </div>
               )}
 
               {handoffs.length === 0 ? (
-                <p className="text-xs text-sl-mute border border-sl-hairline-strong rounded-none bg-sl-recessed p-4">
+                <p className="text-xs text-sl-mute rounded-inner bg-sl-recessed p-4">
                   Zero open human review handoffs for this project.
                 </p>
               ) : (
@@ -513,13 +513,13 @@ export function ProjectRegistryDialog({
                     return (
                       <li
                         key={hid || idx}
-                        className="rounded-none border border-sl-hairline-strong bg-sl-recessed p-3.5 space-y-2.5"
+                        className="rounded-inner bg-sl-recessed p-4 space-y-2.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-sl-ink tabular-figures">
+                          <span className="font-medium text-sl-ink tabular-figures">
                             {hid}
                           </span>
-                          <span className="text-xs px-2 py-0.5 rounded-none bg-sl-surface border border-sl-hairline-strong text-sl-secondary">
+                          <span className="text-xs px-2 py-0.5 rounded-stock bg-sl-surface text-sl-secondary">
                             {String(h.tool ?? "")}
                           </span>
                         </div>
@@ -568,18 +568,18 @@ export function ProjectRegistryDialog({
           {tab === "audit" && (
             <div className="space-y-4">
               {auditRows.length > 0 && (
-                <div className="rounded-none border border-sl-hairline-strong bg-sl-recessed p-3.5 space-y-2.5">
+                <div className="rounded-inner bg-sl-recessed p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold text-sl-ink">
+                    <h3 className="text-xs font-medium text-sl-ink">
                       Verification latency and confidence telemetry
                     </h3>
                     <div className="flex items-center gap-3 text-xs text-sl-secondary">
                       <span className="inline-flex items-center gap-1.5">
-                        <span aria-hidden="true" className="w-2.5 h-2.5 rounded-none bg-sl-brand" />
+                        <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-sl-brand" />
                         Latency (ms)
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span aria-hidden="true" className="w-2.5 h-2.5 rounded-none bg-sl-ink" />
+                        <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-sl-ink" />
                         Confidence (%)
                       </span>
                     </div>
@@ -587,7 +587,7 @@ export function ProjectRegistryDialog({
                   <div
                     ref={chartContainerRef}
                     role="img"
-                    className="w-full overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface p-2"
+                    className="w-full overflow-x-auto rounded-inner bg-sl-surface p-3"
                     aria-label="Verification latency and confidence chart"
                   >
                     <BarChart
@@ -596,17 +596,17 @@ export function ProjectRegistryDialog({
                       data={auditChartData}
                       margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#d2cfc5" vertical={false} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--color-rule)" vertical={false} />
                       <XAxis
                         dataKey="run"
-                        tick={{ fontSize: 12, fill: "#595750" }}
-                        axisLine={{ stroke: "#9e9b90" }}
+                        tick={{ fontSize: 12, fill: "var(--color-muted)" }}
+                        axisLine={{ stroke: "var(--color-rule)" }}
                         tickLine={false}
                       />
                       <YAxis
                         yAxisId="ms"
                         orientation="left"
-                        tick={{ fontSize: 12, fill: "#595750" }}
+                        tick={{ fontSize: 12, fill: "var(--color-muted)" }}
                         axisLine={false}
                         tickLine={false}
                         width={42}
@@ -615,19 +615,19 @@ export function ProjectRegistryDialog({
                         yAxisId="pct"
                         orientation="right"
                         domain={[0, 100]}
-                        tick={{ fontSize: 12, fill: "#595750" }}
+                        tick={{ fontSize: 12, fill: "var(--color-muted)" }}
                         axisLine={false}
                         tickLine={false}
                         unit="%"
                         width={44}
                       />
-                      <Tooltip content={<AuditChartTooltip />} cursor={{ fill: "rgba(17, 17, 17, 0.04)" }} />
+                      <Tooltip content={<AuditChartTooltip />} cursor={{ fill: "oklch(23% 0.035 245 / 0.05)" }} />
                       <Bar
                         yAxisId="ms"
                         dataKey="latency_ms"
                         name="Latency (ms)"
-                        fill="#b8330a"
-                        radius={[0, 0, 0, 0]}
+                        fill="var(--color-accent)"
+                        radius={[6, 6, 0, 0]}
                         maxBarSize={26}
                         isAnimationActive={false}
                       />
@@ -635,8 +635,8 @@ export function ProjectRegistryDialog({
                         yAxisId="pct"
                         dataKey="confidence_pct"
                         name="Confidence (%)"
-                        fill="#111111"
-                        radius={[0, 0, 0, 0]}
+                        fill="var(--color-ink)"
+                        radius={[6, 6, 0, 0]}
                         maxBarSize={26}
                         isAnimationActive={false}
                       />
@@ -645,7 +645,7 @@ export function ProjectRegistryDialog({
                 </div>
               )}
 
-              <div className="overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface">
+              <div className="overflow-x-auto rounded-inner border border-sl-hairline-strong bg-sl-surface">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead className="bg-sl-recessed text-sl-ink border-b border-sl-hairline-strong text-xs font-semibold">
                     <tr>
@@ -744,10 +744,10 @@ export function ProjectRegistryDialog({
                     setJsonText(e.target.value);
                     if (importError) setImportError(null);
                   }}
-                  className="w-full rounded-none border border-sl-cmd-border bg-sl-cmd p-3.5 font-mono text-base sm:text-xs text-white leading-relaxed tabular-figures outline-none focus:border-sl-brand"
+                  className="w-full rounded-inner border border-sl-cmd-border bg-sl-cmd p-4 font-mono text-base sm:text-xs text-white leading-relaxed tabular-figures focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                 />
                 {importError && (
-                  <p id="project-import-error" role="alert" className="text-xs font-semibold text-sl-brand">
+                  <p id="project-import-error" role="alert" className="text-xs font-medium text-sl-hold">
                     {importError}
                   </p>
                 )}

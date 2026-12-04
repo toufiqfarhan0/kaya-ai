@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans } from "next/font/google";
+import { Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
 
-const ibmPlexSans = IBM_Plex_Sans({
+const geistMono = Geist_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-plex",
+  weight: ["400", "500"],
+  variable: "--font-geist-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "SiteLens — Your site. Your drawings. Never guess.",
+  title: "SiteLens — Verify sites. Match specs. Stop rework.",
   description:
-    "Verify equipment placement against drawings and purchase orders, reconcile gate deliveries, and capture cited site-walk updates.",
+    "Ground-truth construction inspection workbench verifying site photos, packing slips, and walkdown memos against POs and CAD zones.",
   openGraph: {
     title: "SiteLens — Construction Ground-Truth Inspection",
     description:
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "SiteLens — Your site. Your drawings. Never guess.",
+    title: "SiteLens — Verify sites. Match specs. Stop rework.",
     description:
       "Multimodal equipment, packing-slip, and site-walk verification backed by SQLite truth and Kaya Amber MCP.",
   },
@@ -34,9 +34,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={ibmPlexSans.variable}>
-      <body className="font-sans bg-sl-canvas text-sl-ink antialiased selection:bg-sl-brand selection:text-white">
+    <html lang="en" className={geistMono.variable}>
+      <head>
+        <link
+          href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="font-sans bg-sl-canvas text-sl-ink antialiased">
         <Providers>{children}</Providers>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.hallmarkSlots = (m) => { for (const [k, v] of Object.entries(m)) { const s = document.querySelector('[data-slot="' + k + '"]'); if (!s) continue; const im = new Image(); im.src = typeof v === 'string' ? v : v.src; im.alt = (typeof v === 'object' && v.alt) || s.dataset.alt || ''; s.querySelectorAll(':scope > img').forEach((o) => o.remove()); s.prepend(im); } }; document.querySelectorAll('[data-slot] img').forEach((i) => { if (i.complete && !i.naturalWidth) i.remove(); else i.addEventListener('error', () => i.remove(), { once: true }); });`,
+          }}
+        />
       </body>
     </html>
   );

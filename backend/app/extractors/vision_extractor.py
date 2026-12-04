@@ -121,7 +121,10 @@ def _maybe_gemini_vision(
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=settings.gemini_api_key)
+        client = genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(timeout=8000),
+        )
         resp = client.models.generate_content(
             model=settings.gemini_vision_model,
             contents=types.Content(

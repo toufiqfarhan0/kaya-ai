@@ -26,13 +26,13 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
   return (
     <section aria-label="Site walk actions and human review" className="p-4 sm:p-5 space-y-4 min-w-0">
       {showResolved && (
-        <div className="rounded-none border border-sl-ink bg-sl-recessed p-4 text-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-inner border border-sl-hairline-strong bg-sl-recessed p-4 text-xs flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
-            <CheckCircle2 className="w-4 h-4 text-sl-ink shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+            <CheckCircle2 className="w-4 h-4 text-sl-brand shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
             <div className="space-y-1 min-w-0">
-              <div className="text-sm font-bold text-sl-ink">
+              <div className="text-sm font-medium text-sl-ink">
                 Audited Handoff Receipt{" "}
-                <span className="text-xs font-medium text-sl-secondary tabular-figures">
+                <span className="text-xs font-normal text-sl-secondary tabular-figures">
                   ({String(result.matched_entities[0]?.handoff_id ?? "")})
                 </span>
               </div>
@@ -42,7 +42,7 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
               </div>
             </div>
           </div>
-          <span className="px-2.5 py-1 rounded-none border border-sl-ink bg-sl-surface text-sl-ink text-xs font-semibold tabular-figures shrink-0">
+          <span className="px-2.5 py-1 rounded-stock border border-sl-hairline-strong bg-sl-surface text-sl-ink text-xs font-medium tabular-figures shrink-0">
             {result.matched_entities[0]?.created_new ? "New resolution" : "Idempotent replay"}
           </span>
         </div>
@@ -54,11 +54,11 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
             <div className="flex items-center gap-2">
               <span
                 aria-hidden="true"
-                className="w-7 h-7 rounded-none bg-sl-recessed border border-sl-hairline-strong flex items-center justify-center shrink-0"
+                className="w-7 h-7 rounded-inner bg-sl-recessed flex items-center justify-center shrink-0"
               >
-                <Mic className="w-3.5 h-3.5 text-sl-ink" strokeWidth={1.75} />
+                <Mic className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} />
               </span>
-              <h2 className="text-sm font-bold text-sl-ink">
+              <h2 className="text-sm font-medium text-sl-ink">
                 Extracted Site-Walk Records
               </h2>
             </div>
@@ -77,18 +77,18 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
               return (
                 <li
                   key={itemKey}
-                  className="relative rounded-none border border-sl-hairline-strong bg-sl-surface px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-sm min-w-0"
+                  className="relative rounded-inner border border-sl-hairline bg-sl-surface px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-sm min-w-0"
                 >
                   <span
                     aria-hidden="true"
-                    className={`absolute -left-[18px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-none border-2 border-sl-surface ${
-                      isSlip ? "bg-sl-brand" : "bg-sl-ink"
+                    className={`absolute -left-[18px] top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border-2 border-sl-surface ${
+                      isSlip ? "bg-sl-hold" : "bg-sl-brand"
                     }`}
                   />
 
                   <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2.5">
                     {Boolean(item.timestamp) && (
-                      <span className="tabular-figures text-xs font-medium px-2 py-0.5 rounded-none bg-sl-recessed border border-sl-hairline-strong text-sl-secondary shrink-0">
+                      <span className="tabular-figures text-xs font-medium px-2 py-0.5 rounded-stock bg-sl-recessed text-sl-secondary shrink-0">
                         {String(item.timestamp ?? "")}
                       </span>
                     )}
@@ -99,10 +99,10 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
 
                   {hasDelta && (
                     <span
-                      className={`tabular-figures text-xs font-semibold px-2 py-0.5 rounded-none border shrink-0 ${
+                      className={`tabular-figures text-xs font-medium px-2 py-0.5 rounded-stock shrink-0 ${
                         isSlip
-                          ? "bg-sl-brand-tint text-sl-brand border-sl-brand"
-                          : "bg-sl-recessed text-sl-ink border-sl-ink"
+                          ? "bg-sl-hold-tint text-sl-hold border border-sl-hold/30"
+                          : "bg-sl-recessed text-sl-ink border border-sl-hairline-strong"
                       }`}
                     >
                       {isSlip
@@ -118,11 +118,11 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
       )}
 
       {showHandoff && result.handoff_id && (
-        <div className="rounded-none border border-sl-ink bg-sl-recessed p-4 space-y-3 min-w-0">
+        <div className="rounded-inner border border-sl-hairline-strong bg-sl-recessed p-4 space-y-3 min-w-0">
           <div className="flex items-start gap-2.5 min-w-0">
             <HelpCircle className="w-4 h-4 text-sl-brand shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-sl-ink">
+              <h2 className="text-sm font-medium text-sl-ink">
                 Human Confirmation Required
               </h2>
               <p className="text-xs text-sl-secondary mt-0.5 leading-relaxed">
@@ -142,18 +142,18 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
                     variant="outline"
                     disabled={busy || Boolean(resolvingKey)}
                     onClick={() => onResolveHandoff(result.handoff_id!, cand.entity_id, "CONFIRM_ACTION")}
-                    className="flex items-center justify-between gap-3 w-full min-h-[54px] h-auto text-left rounded-none border-sl-hairline-strong bg-sl-surface hover:border-sl-brand hover:bg-sl-surface px-3.5 py-2.5 whitespace-normal"
+                    className="flex items-center justify-between gap-3 w-full min-h-[54px] h-auto text-left rounded-inner border-sl-hairline-strong bg-sl-surface hover:border-sl-brand px-4 py-2.5 whitespace-normal"
                   >
                     <span className="block min-w-0">
-                      <span className="block text-sm font-semibold text-sl-ink break-words">
+                      <span className="block text-sm font-medium text-sl-ink break-words">
                         {cand.label}
                       </span>
                       <span className="block tabular-figures text-xs text-sl-mute mt-0.5">
                         ID {cand.entity_id} / Zone {cand.zone_id ?? "Unspecified"}
                       </span>
                     </span>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-sl-cmd text-white text-xs font-semibold shrink-0 whitespace-nowrap">
-                      <Check className="w-3.5 h-3.5 text-sl-brand-bright" strokeWidth={2} aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 co-btn-ink text-xs font-medium shrink-0 whitespace-nowrap">
+                      <Check className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
                       {isThisBusy ? "Saving…" : "Confirm"}
                     </span>
                   </Button>
@@ -161,7 +161,7 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
               })}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-sl-hairline-strong bg-sl-surface p-3 text-xs text-sl-secondary">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-inner border border-sl-hairline bg-sl-surface p-3 text-xs text-sl-secondary">
               <span>Retake a clear capture or close this unverified review with an audit note.</span>
               <Button
                 size="sm"

@@ -161,6 +161,7 @@ async def test_live_mcp_stdio_server_lists_and_runs_tools(tmp_path: Path, respon
                 "process_site_walk_audio",
                 "locate_material",
                 "resolve_human_handoff",
+                "list_projects",
             }.issubset(tool_names)
 
             verify_res = await session.call_tool(

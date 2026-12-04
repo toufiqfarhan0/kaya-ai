@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+  <filter id="felt-grain" x="0%" y="0%" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="3" seed="29" result="cloud" />
+    <feTurbulence type="fractalNoise" baseFrequency="0.88" numOctaves="2" seed="63" result="grain" />
+    <feColorMatrix in="cloud" type="matrix" values="0 0 0 0 0.75  0 0 0 0 0.70  0 0 0 0 0.65  0 0 0 0.065 0" result="feltCloud" />
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0.52  0 0 0 0 0.47  0 0 0 0 0.42  0 0 0 0.075 0" result="feltGrain" />
+    <feBlend mode="multiply" in="feltCloud" in2="feltGrain" />
+  </filter>
+  <rect width="360" height="360" filter="url(#felt-grain)" />
+</svg>

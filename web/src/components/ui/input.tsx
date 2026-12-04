@@ -9,9 +9,9 @@ export function Input({
   return (
     <input
       type={type}
-      data-slot="input"
+      data-ui="input"
       className={cn(
-        "min-h-[44px] w-full min-w-0 rounded-none border border-sl-hairline-strong bg-sl-surface px-3 py-2 text-base sm:text-sm text-sl-ink placeholder:text-sl-mute outline-none transition-[border-color] duration-150 focus:border-sl-ink disabled:cursor-not-allowed disabled:opacity-50",
+        "min-h-[44px] w-full min-w-0 rounded-inner border border-sl-hairline-strong bg-sl-surface px-3.5 py-2 text-base sm:text-sm text-sl-ink placeholder:text-sl-mute focus-visible:outline-2 focus-visible:outline-[var(--color-focus)] focus-visible:outline-offset-[-2px] transition-[border-color] duration-150 disabled:cursor-not-allowed disabled:opacity-55",
         className
       )}
       {...props}

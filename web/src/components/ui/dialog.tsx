@@ -100,13 +100,13 @@ export function Dialog({
         pointerDownTargetRef.current = null;
       }}
       className={cn(
-        "m-auto w-[min(820px,calc(100vw-2rem))] rounded-none border border-sl-ink bg-sl-surface p-0 text-sl-ink open:flex open:flex-col outline-none",
+        "m-auto w-[min(820px,calc(100vw-2rem))] co-stock-cast p-0 text-sl-ink open:flex open:flex-col outline-none",
         className
       )}
     >
-      <div className="flex items-start justify-between gap-4 border-b border-sl-hairline-strong bg-sl-recessed px-5 py-4">
+      <div className="flex items-start justify-between gap-4 border-b border-sl-hairline bg-sl-recessed px-6 py-4">
         <div className="min-w-0">
-          <h2 id={titleId} className="text-base font-bold text-sl-ink">
+          <h2 id={titleId} className="font-display text-lg font-semibold text-sl-ink">
             {title}
           </h2>
           {subtitle && (
@@ -120,7 +120,7 @@ export function Dialog({
           disabled={preventClose}
           onClick={onClose}
           aria-label="Close dialog"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-none border border-sl-hairline-strong bg-sl-surface text-sl-ink transition-colors duration-150 hover:bg-sl-ink hover:text-white disabled:opacity-40"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center co-btn-card text-sl-ink disabled:opacity-40"
         >
           <X className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
         </button>

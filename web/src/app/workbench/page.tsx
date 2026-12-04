@@ -1,70 +1,77 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { NavBar } from "@/components/ui/nav";
 import { SiteLensWorkbench } from "@/components/SiteLensWorkbench";
-import type { ProjectOverview } from "@/lib/types";
+
+const NAV_ITEMS = [
+  { label: "Workflows", href: "/#specification" },
+  { label: "Guarantees", href: "/#architecture" },
+  { label: "Docs", href: "/docs" },
+  { label: "Pitch", href: "/pitch" },
+  { label: "FAQ", href: "/#faq" },
+];
 
 export default function WorkbenchPage() {
-  const [overview, setOverview] = useState<ProjectOverview | null>(null);
-  const openHandoffs = overview?.open_handoffs.length ?? 0;
-
   return (
-    <div className="min-h-screen bg-sl-canvas flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-sl-cmd-border bg-sl-cmd text-white px-4 sm:px-6 min-h-14 py-2.5 flex items-center">
-        <div className="max-w-[1280px] w-full mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+    <div className="min-h-screen bg-sl-canvas text-sl-ink flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[var(--z-toast)] co-btn-ink px-4 py-2 text-xs font-medium"
+      >
+        Skip to main content
+      </a>
+
+      <NavBar activePath="/workbench" items={NAV_ITEMS} />
+
+      <main id="main-content" className="flex-1 min-w-0 py-10 sm:py-14">
+        <div className="max-w-[1312px] mx-auto px-4 sm:px-8 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-sl-hairline-strong pb-5">
+            <div className="space-y-1.5">
+              <h1 className="font-display font-semibold text-3xl sm:text-4xl tracking-[-0.03em] leading-[1.08] text-sl-ink">
+                Live field workbench
+              </h1>
+              <p className="text-sm sm:text-base text-sl-secondary leading-relaxed max-w-[54ch]">
+                Run real inspections against indexed POs, CAD drawings, and Amber human handoffs.
+              </p>
+            </div>
             <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-none border border-sl-cmd-border bg-sl-cmd-surface hover:border-sl-brand-bright text-xs font-semibold text-white shrink-0 whitespace-nowrap transition-colors duration-150"
+              href="/docs"
+              className="inline-flex items-center justify-center min-h-[40px] px-4 py-2 co-btn-card text-xs font-medium whitespace-nowrap"
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-sl-brand-bright" strokeWidth={1.75} aria-hidden="true" />
+              Read user &amp; MCP docs
+            </Link>
+          </div>
+
+          <SiteLensWorkbench />
+        </div>
+      </main>
+
+      <footer className="border-t border-sl-hairline bg-sl-recessed text-sl-secondary py-10 px-4 sm:px-8">
+        <div className="max-w-[1312px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-6 text-xs">
+          <div className="flex items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="w-2.5 h-2.5 rounded-none shrink-0"
+              style={{ backgroundColor: "var(--color-mark)" }}
+            />
+            <span className="font-display text-sm font-semibold text-sl-ink">SiteLens</span>
+            <span className="text-sl-mute">Kaya AI Grand Challenge Track 02</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-6">
+            <Link href="/" className="min-h-[32px] inline-flex items-center hover:text-sl-ink hover:underline whitespace-nowrap transition-colors">
               Overview
             </Link>
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                aria-hidden="true"
-                className="w-2.5 h-2.5 rounded-none bg-sl-brand-bright shrink-0"
-              />
-              <h1 className="text-lg font-bold tracking-tight text-white truncate">
-                SiteLens Field Cockpit
-              </h1>
-              {overview && (
-                <span className="hidden lg:inline-flex items-center rounded-none border border-sl-cmd-border bg-sl-cmd-surface px-2.5 py-0.5 text-xs text-sl-cmd-mute tabular-figures">
-                  {overview.project_id}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 tabular-figures text-xs text-sl-cmd-mute shrink-0">
-            {overview ? (
-              <>
-                <span className="hidden sm:inline">
-                  {overview.zones.length} CAD zones
-                </span>
-                <span
-                  className={
-                    openHandoffs > 0
-                      ? "inline-flex items-center border-b border-sl-brand-bright pb-0.5 text-sl-brand-bright font-semibold"
-                      : ""
-                  }
-                >
-                  {openHandoffs} open handoffs
-                </span>
-                <span>{overview.po_lines.length} PO lines indexed</span>
-              </>
-            ) : (
-              <span>Connecting…</span>
-            )}
+            <Link href="/docs" className="min-h-[32px] inline-flex items-center hover:text-sl-ink hover:underline whitespace-nowrap transition-colors">
+              Docs
+            </Link>
+            <Link href="/pitch" className="min-h-[32px] inline-flex items-center hover:text-sl-ink hover:underline whitespace-nowrap transition-colors">
+              Pitch
+            </Link>
           </div>
         </div>
-      </header>
-
-      <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-6 min-w-0">
-        <SiteLensWorkbench onOverviewChange={setOverview} />
-      </main>
+      </footer>
     </div>
   );
 }

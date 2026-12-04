@@ -3,38 +3,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Copy, PackageX } from "lucide-react";
 import { toast } from "sonner";
+import { copyTextSafe } from "@/lib/clipboard";
 import type { SiteLensResponse } from "@/lib/types";
 
 interface Props {
   result: SiteLensResponse;
-}
-
-async function copyTextSafe(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fallback below for HTTP/permission-restricted contexts
-    }
-  }
-  if (typeof document !== "undefined") {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.setAttribute("readonly", "");
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand("copy");
-      document.body.removeChild(ta);
-      return ok;
-    } catch {
-      return false;
-    }
-  }
-  return false;
 }
 
 export function DeliveryDiffTable({ result }: Props) {
@@ -97,16 +70,16 @@ export function DeliveryDiffTable({ result }: Props) {
         <div className="flex items-center gap-2.5 min-w-0">
           <span
             aria-hidden="true"
-            className={`w-7 h-7 rounded-none flex items-center justify-center shrink-0 border ${
+            className={`w-8 h-8 rounded-inner flex items-center justify-center shrink-0 ${
               shortRows.length > 0
-                ? "bg-sl-brand-tint border-sl-brand text-sl-brand"
-                : "bg-sl-recessed border-sl-ink text-sl-ink"
+                ? "bg-sl-hold-tint text-sl-hold"
+                : "bg-sl-recessed text-sl-ink"
             }`}
           >
             <PackageX className="w-4 h-4" strokeWidth={1.75} />
           </span>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-sl-ink">
+            <h2 className="text-sm font-medium text-sl-ink">
               Gate Packing Slip vs. Open Purchase Order
             </h2>
           </div>
@@ -114,7 +87,7 @@ export function DeliveryDiffTable({ result }: Props) {
 
         <div className="flex items-center gap-2.5 shrink-0">
           {poId && (
-            <span className="tabular-figures text-xs px-2 py-1 rounded-none border border-sl-hairline-strong bg-sl-recessed text-sl-ink font-semibold">
+            <span className="tabular-figures text-xs px-2.5 py-1 rounded-stock border border-sl-hairline-strong bg-sl-recessed text-sl-ink font-medium">
               {poId}
             </span>
           )}
@@ -122,19 +95,19 @@ export function DeliveryDiffTable({ result }: Props) {
             <button
               type="button"
               onClick={() => void handleCopyOsdNotice()}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-none border border-sl-ink bg-sl-surface hover:bg-sl-ink hover:text-white text-xs font-semibold text-sl-ink whitespace-nowrap transition-colors duration-150"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 co-btn-card text-xs font-medium text-sl-ink whitespace-nowrap"
             >
               {copied ? (
                 <>
                   <Check className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
-                  Copied OS&amp;D note
+                  <span className="whitespace-nowrap">Copied OS&amp;D note</span>
                 </>
               ) : copyErr ? (
                 "Copy unavailable"
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
-                  Copy OS&amp;D hold
+                  <span className="whitespace-nowrap">Copy OS&amp;D hold</span>
                 </>
               )}
             </button>
@@ -142,10 +115,10 @@ export function DeliveryDiffTable({ result }: Props) {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface">
+      <div className="overflow-x-auto rounded-inner border border-sl-hairline-strong bg-sl-surface">
         <table className="w-full text-left text-sm border-collapse">
           <thead>
-            <tr className="border-b border-sl-hairline-strong bg-sl-recessed text-sl-ink text-xs font-semibold">
+            <tr className="border-b border-sl-hairline bg-sl-recessed text-sl-ink text-xs font-medium">
               <th className="py-2.5 px-3">Line</th>
               <th className="py-2.5 px-3">Tag / SKU</th>
               <th className="py-2.5 px-3">Receipt ratio</th>
@@ -169,27 +142,27 @@ export function DeliveryDiffTable({ result }: Props) {
               const rowKey = `${String(row.po_line ?? "extra")}-${String(row.asset_tag ?? row.sku ?? idx)}`;
 
               const barColor = isShort
-                ? "bg-sl-brand"
+                ? "bg-sl-hold"
                 : isOver
                   ? "bg-sl-secondary"
-                  : "bg-sl-ink";
+                  : "bg-sl-brand";
 
               const statusClasses = isShort
-                ? "bg-sl-brand-tint text-sl-brand border-sl-brand"
+                ? "bg-sl-hold-tint text-sl-hold"
                 : isOver
-                  ? "bg-sl-recessed text-sl-ink border-sl-ink"
-                  : "bg-sl-recessed text-sl-ink border-sl-hairline-strong";
+                  ? "bg-sl-recessed text-sl-ink"
+                  : "bg-sl-brand-tint text-sl-brand";
 
               const varianceClasses = isShort
-                ? "bg-sl-brand-tint text-sl-brand border-sl-brand/50"
-                : "bg-sl-recessed text-sl-ink border-sl-hairline-strong";
+                ? "bg-sl-hold-tint text-sl-hold"
+                : "bg-sl-recessed text-sl-ink";
 
               return (
                 <tr
                   key={rowKey}
                   className={
                     isShort
-                      ? "bg-sl-brand-tint/60 hover:bg-sl-brand-tint transition-colors"
+                      ? "bg-sl-hold-tint/55 hover:bg-sl-hold-tint transition-colors"
                       : "bg-sl-surface hover:bg-sl-recessed/60 transition-colors"
                   }
                 >
@@ -197,7 +170,7 @@ export function DeliveryDiffTable({ result }: Props) {
                     {row.po_line != null ? `L${String(row.po_line)}` : "-"}
                   </td>
                   <td className="py-2.5 px-3 min-w-0">
-                    <div className="tabular-figures text-xs font-semibold text-sl-ink">
+                    <div className="tabular-figures text-xs font-medium text-sl-ink">
                       {String(row.asset_tag ?? "")}
                     </div>
                     <div className="text-xs text-sl-mute break-words tabular-figures">
@@ -212,11 +185,11 @@ export function DeliveryDiffTable({ result }: Props) {
                         aria-valuenow={barPct}
                         aria-valuemin={0}
                         aria-valuemax={100}
-                        className="h-2 flex-1 rounded-none bg-sl-recessed overflow-hidden border border-sl-hairline-strong"
+                        className="h-2 flex-1 rounded-inner bg-sl-recessed overflow-hidden"
                       >
                         <div
                           style={{ transform: `scaleX(${barPct / 100})` }}
-                          className={`h-full w-full origin-left rounded-none transition-transform duration-300 ${barColor}`}
+                          className={`h-full w-full origin-left rounded-inner transition-transform duration-300 ${barColor}`}
                         />
                       </div>
                       <span className="tabular-figures text-xs font-medium text-sl-secondary w-10 text-right">
@@ -232,14 +205,14 @@ export function DeliveryDiffTable({ result }: Props) {
                   </td>
                   <td className="py-2.5 px-3 text-right">
                     <span
-                      className={`inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 rounded-none border tabular-figures text-xs font-semibold ${varianceClasses}`}
+                      className={`inline-flex items-center justify-center min-w-[2.25rem] px-2 py-0.5 rounded-stock tabular-figures text-xs font-medium ${varianceClasses}`}
                     >
                       {variance > 0 ? `+${variance}` : String(variance)}
                     </span>
                   </td>
                   <td className="py-2.5 px-3 text-right">
                     <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-none border text-xs font-semibold whitespace-nowrap ${statusClasses}`}
+                      className={`inline-flex items-center px-2 py-0.5 rounded-stock text-xs font-medium whitespace-nowrap ${statusClasses}`}
                     >
                       {lineStatus}
                     </span>

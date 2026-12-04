@@ -37,7 +37,10 @@ def _maybe_gemini_audio(settings: Settings, audio_bytes: bytes) -> tuple[list[Tr
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=settings.gemini_api_key)
+        client = genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(timeout=8000),
+        )
         prompt_text = (
             "Transcribe this construction site-walk memo as JSON array of objects: "
             "[{start_ms, end_ms, speaker, text}]. Replace any real person names with "
@@ -147,7 +150,7 @@ def extract_audio_observation(
             parsed = json.loads(stripped)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Malformed site-walk JSON transcript: {exc}") from exc
-        items = parsed if isinstance(parsed, list) else [parsed]
+        items = (parsed if isinstance(parsed, list) else [parsed])[:500]
         segs = [
             TranscriptSegment(
                 start_ms=_safe_ms(s.get("start_ms"), 0),

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import threading
 import uuid
 from typing import Any, Literal
@@ -159,7 +160,10 @@ def resolve_human_handoff(
 @mcp.tool()
 def list_projects() -> list[dict[str, Any]]:
     """List all indexed construction projects available in SiteLens SQLite."""
-    return _get_service().store.list_projects()
+    try:
+        return _get_service().store.list_projects()
+    except (sqlite3.Error, ValueError, OSError) as exc:
+        return [{"error": f"list_projects failed safely: {exc}"}]
 
 
 def main() -> None:

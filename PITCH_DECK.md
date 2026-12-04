@@ -22,7 +22,7 @@
 - Generic AI chatbots invent model numbers or PO lines when glare hides a nameplate or two panels share one room.
 
 ## Slide 4: Meet SiteLens
-- One field web app (`http://127.0.0.1:3000/?demo=1`) paired with a 6-tool MCP server (`stdio` and HTTP) for Amber:
+- One field web app (`http://127.0.0.1:3000/workbench`) paired with a 6-tool MCP server (`stdio` and HTTP) for Amber:
   1. Spatial equipment check (`verify_site_equipment`): photo compared to drawing pins (`WRONG_LOCATION_CRITICAL`).
   2. Gate delivery reconciler (`reconcile_gate_delivery`): packing slip diff catching `-2 SHORT` before BOL sign-off.
   3. Voice site-walk ledger (`process_site_walk_audio`): `[mm:ss]` schedule updates paired with ambiguity flags.

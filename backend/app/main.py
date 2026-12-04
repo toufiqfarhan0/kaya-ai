@@ -56,15 +56,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.1.0",
         description="Kaya AI Track 02 Contextual Intelligence REST + MCP backend.",
     )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=list(service.settings.cors_origins),
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization"],
-    )
-
     rate_buckets: dict[str, deque[float]] = defaultdict(deque)
     rate_lock = threading.Lock()
+
+    def _apply_security_headers(response: Response) -> Response:
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next: Any) -> Response:
@@ -76,9 +75,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 auth = request.headers.get("authorization", "")
                 token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
                 if not hmac.compare_digest(token, expected_key):
-                    return JSONResponse(
-                        status_code=401,
-                        content={"detail": "Invalid or missing bearer API key."},
+                    return _apply_security_headers(
+                        JSONResponse(
+                            status_code=401,
+                            content={"detail": "Invalid or missing bearer API key."},
+                        )
                     )
             rpm = service.settings.rate_limit_rpm
             if rpm > 0 and not is_health:
@@ -93,17 +94,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     while bucket and bucket[0] < cutoff:
                         bucket.popleft()
                     if len(bucket) >= rpm:
-                        return JSONResponse(
-                            status_code=429,
-                            content={"detail": "Rate limit exceeded; retry shortly."},
+                        return _apply_security_headers(
+                            JSONResponse(
+                                status_code=429,
+                                content={"detail": "Rate limit exceeded; retry shortly."},
+                            )
                         )
                     bucket.append(now)
 
         response: Response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        return response
+        return _apply_security_headers(response)
+
+    # Register CORSMiddleware AFTER http middleware so LIFO order makes CORS outermost (covers 401/429).
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(service.settings.cors_origins),
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization"],
+    )
 
     app.state.service = service
 

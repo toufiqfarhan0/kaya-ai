@@ -1,6 +1,5 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 export interface NavItem {
@@ -10,61 +9,89 @@ export interface NavItem {
 
 interface NavBarProps {
   items: NavItem[];
-  meta?: string;
-  liveDot?: boolean;
+  activePath?: string;
   className?: string;
 }
 
-export function NavBar({ items, meta, liveDot = false, className }: NavBarProps) {
+export function NavBar({ items, activePath = "/", className }: NavBarProps) {
   return (
     <header
       className={cn(
-        "sticky top-0 z-30 border-b border-sl-cmd-border bg-sl-cmd text-white",
+        "sticky top-0 z-[var(--z-sticky-nav)] border-b border-sl-hairline bg-sl-canvas/95 px-4 sm:px-8",
         className
       )}
     >
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 min-h-14 py-2.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
+      <div className="max-w-[1312px] mx-auto flex items-center justify-between gap-4 min-h-[64px] py-2.5">
+        <Link
+          href="/"
+          aria-label="SiteLens home"
+          className="flex items-center gap-2.5 shrink-0 group min-h-[36px] pr-2"
+        >
           <span
             aria-hidden="true"
-            className="w-2.5 h-2.5 rounded-none bg-sl-brand-bright group-hover:bg-white transition-colors duration-150 shrink-0"
+            className="w-2.5 h-2.5 rounded-none shrink-0"
+            style={{ backgroundColor: "var(--color-mark)" }}
           />
-          <span className="text-[15px] font-bold text-white">
+          <span className="font-display text-[17px] font-semibold tracking-tight text-sl-ink whitespace-nowrap">
             SiteLens
           </span>
         </Link>
 
-        <nav aria-label="Primary" className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm font-medium">
-          {items.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="whitespace-nowrap py-1 text-sl-cmd-mute hover:text-white transition-colors duration-150"
-            >
-              {item.label}
-            </a>
-          ))}
+        <div className="flex items-center gap-6 shrink-0">
+          <nav aria-label="Primary" className="hidden md:flex items-center gap-6 text-sm font-medium text-sl-secondary">
+            {items.map((item) => {
+              const isActive = activePath === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={cn(
+                    "whitespace-nowrap py-1.5 hover:text-sl-ink hover:underline transition-colors duration-150",
+                    isActive ? "text-sl-brand font-semibold underline" : ""
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+
           <Link
             href="/workbench"
-            className="hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap border-b border-sl-brand pb-0.5 text-sm font-semibold text-white hover:text-sl-brand-bright transition-colors duration-150"
-          >
-            Field cockpit
-            <ArrowUpRight className="w-3.5 h-3.5 text-sl-brand-bright" strokeWidth={1.75} aria-hidden="true" />
-          </Link>
-        </nav>
-
-        {meta && (
-          <span className="hidden md:inline-flex items-center gap-2 border-l border-sl-cmd-border pl-4 text-xs font-medium text-sl-cmd-mute tabular-figures shrink-0">
-            {liveDot && (
-              <span
-                aria-hidden="true"
-                className="w-2 h-2 rounded-none bg-sl-brand-bright"
-              />
+            aria-current={activePath === "/workbench" ? "page" : undefined}
+            className={cn(
+              "inline-flex items-center justify-center min-h-[42px] px-4 py-2 text-sm font-medium whitespace-nowrap",
+              activePath === "/workbench" ? "co-btn-ink" : "co-btn-card"
             )}
-            {meta}
-          </span>
-        )}
+          >
+            Live workbench
+          </Link>
+        </div>
       </div>
+
+      {/* Compact mobile navigation links below header bar on small screens */}
+      <nav
+        aria-label="Mobile sections"
+        className="md:hidden border-t border-sl-hairline bg-sl-recessed/70 -mx-4 px-4 py-1 flex items-center justify-center gap-4 overflow-x-auto text-xs font-medium text-sl-secondary"
+      >
+        {items.map((item) => {
+          const isActive = activePath === item.href;
+          return (
+            <Link
+              key={`mob-${item.href}`}
+              href={item.href}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "whitespace-nowrap min-h-[36px] inline-flex items-center px-1 hover:text-sl-ink hover:underline transition-colors duration-150",
+                isActive ? "text-sl-brand font-semibold underline" : ""
+              )}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
     </header>
   );
 }

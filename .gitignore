@@ -5,7 +5,10 @@ __pycache__/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+.coverage
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 
 # Node / Next.js

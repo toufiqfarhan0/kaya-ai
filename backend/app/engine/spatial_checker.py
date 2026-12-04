@@ -202,12 +202,14 @@ def verify_equipment(
             reason=reason,
             candidates=[],
         )
+        clean_tag = scrub_pii_text(observation.asset_tag or "unknown", default_role="SUPT-01").clean_text
+        clean_serial = scrub_pii_text(observation.serial or "unknown", default_role="SUPT-01").clean_text
         summary = (
             "Nameplate unreadable due to glare/blur. Escalated to human reviewer instead of guessing."
             if illegible
             else (
-                f"Unindexed equipment detected (tag={observation.asset_tag or 'unknown'}, "
-                f"serial={observation.serial or 'unknown'}). Flagged for human verification; no PO guessed."
+                f"Unindexed equipment detected (tag={clean_tag}, "
+                f"serial={clean_serial}). Flagged for human verification; no PO guessed."
             )
         )
         verdict = "AMBIGUOUS_HANDOFF" if illegible else "UNMATCHED_FLAG"

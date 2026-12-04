@@ -47,17 +47,17 @@ const TONE_STYLES: Record<
   }
 > = {
   danger: {
-    ring: "border-sl-brand",
-    bg: "bg-sl-brand",
-    tag: "border-sl-brand bg-sl-surface text-sl-brand",
-    dot: "bg-sl-brand",
+    ring: "border-sl-hold",
+    bg: "bg-sl-hold",
+    tag: "border-sl-hold bg-sl-surface text-sl-hold",
+    dot: "bg-sl-hold",
     tagText: "FOUND HERE",
   },
   safe: {
-    ring: "border-sl-ink",
-    bg: "bg-sl-ink",
-    tag: "border-sl-ink bg-sl-recessed text-sl-ink",
-    dot: "bg-sl-ink",
+    ring: "border-sl-brand",
+    bg: "bg-sl-brand",
+    tag: "border-sl-brand bg-sl-brand-tint text-sl-brand",
+    dot: "bg-sl-brand",
     tagText: "VERIFIED",
   },
   target: {
@@ -120,7 +120,7 @@ function DraftedReticle({
         />
         <span
           aria-hidden="true"
-          className={`relative w-1.5 h-1.5 rounded-none ${styles.bg} ring-2 ring-sl-surface`}
+          className={`relative w-2 h-2 rounded-full ${styles.bg} ring-2 ring-sl-surface`}
         />
       </div>
 
@@ -132,7 +132,7 @@ function DraftedReticle({
       >
         <span aria-hidden="true" className={`w-[1px] h-2 ${styles.bg} opacity-80`} />
         <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-none border text-xs font-semibold leading-none whitespace-nowrap tabular-figures ${styles.tag}`}
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-stock border text-xs font-medium leading-none whitespace-nowrap tabular-figures ${styles.tag}`}
         >
           {styles.tagText}
         </span>
@@ -159,16 +159,16 @@ function SheetPinCard({
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <div className="border border-sl-hairline-strong bg-sl-surface rounded-none overflow-hidden min-w-0 flex flex-col h-full">
-      <div className="px-3 py-2.5 border-b border-sl-hairline bg-sl-recessed text-xs flex items-center justify-between gap-2 min-w-0">
+    <div className="border border-sl-hairline-strong bg-sl-surface rounded-inner overflow-hidden min-w-0 flex flex-col h-full">
+      <div className="px-3.5 py-2.5 border-b border-sl-hairline bg-sl-recessed text-xs flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0 space-y-0.5">
           <div className="flex items-center gap-2 min-w-0">
             <span
               aria-hidden="true"
-              className={`w-2 h-2 rounded-none shrink-0 ${styles.dot}`}
+              className={`w-2 h-2 rounded-full shrink-0 ${styles.dot}`}
             />
-            <span className="font-semibold text-sl-ink truncate">{label}</span>
-            <span className="bg-sl-surface border border-sl-hairline-strong px-1.5 py-0.5 text-xs font-semibold text-sl-ink tabular-figures shrink-0">
+            <span className="font-medium text-sl-ink truncate">{label}</span>
+            <span className="rounded-stock bg-sl-surface border border-sl-hairline px-2 py-0.5 text-xs font-medium text-sl-ink tabular-figures shrink-0">
               {coords.sheet}
             </span>
           </div>
@@ -184,7 +184,7 @@ function SheetPinCard({
             type="button"
             onClick={() => onInspect({ label, zoneId, coords, tone })}
             aria-label={`Inspect ${coords.sheet} full drawing`}
-            className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1 rounded-none border border-sl-hairline-strong bg-sl-surface text-xs font-semibold text-sl-ink hover:bg-sl-ink hover:text-white transition-colors duration-150 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1 co-btn-card text-xs font-medium text-sl-ink whitespace-nowrap shrink-0"
           >
             <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
             <span className="hidden sm:inline">Sheet</span>
@@ -290,11 +290,11 @@ export function FloorplanOverlay({ result }: Props) {
                 aria-label="Zoom out drawing"
                 disabled={zoomScale <= 1}
                 onClick={() => setZoomScale((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-sl-hairline-strong bg-sl-surface text-sl-ink hover:bg-sl-ink hover:text-white disabled:opacity-40 transition-colors"
+                className="inline-flex h-9 w-9 items-center justify-center co-btn-card text-sl-ink disabled:opacity-40"
               >
                 <ZoomOut className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               </button>
-              <span className="min-w-[48px] text-center text-xs font-semibold text-sl-ink tabular-figures">
+              <span className="min-w-[48px] text-center text-xs font-medium text-sl-ink tabular-figures">
                 {Math.round(zoomScale * 100)}%
               </span>
               <button
@@ -302,7 +302,7 @@ export function FloorplanOverlay({ result }: Props) {
                 aria-label="Zoom in drawing"
                 disabled={zoomScale >= 2.5}
                 onClick={() => setZoomScale((z) => Math.min(2.5, Number((z + 0.5).toFixed(1))))}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-sl-hairline-strong bg-sl-surface text-sl-ink hover:bg-sl-ink hover:text-white disabled:opacity-40 transition-colors"
+                className="inline-flex h-9 w-9 items-center justify-center co-btn-card text-sl-ink disabled:opacity-40"
               >
                 <ZoomIn className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               </button>
@@ -311,7 +311,7 @@ export function FloorplanOverlay({ result }: Props) {
                   type="button"
                   aria-label="Reset zoom"
                   onClick={() => setZoomScale(1)}
-                  className="inline-flex h-9 items-center gap-1 px-2.5 rounded-none border border-sl-hairline-strong bg-sl-surface text-xs text-sl-secondary hover:text-sl-ink hover:border-sl-ink whitespace-nowrap transition-colors"
+                  className="inline-flex h-9 items-center gap-1 px-3 co-btn-card text-xs text-sl-secondary whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
                   Reset
@@ -368,19 +368,19 @@ export function FloorplanOverlay({ result }: Props) {
       <section aria-label="Blueprint floor comparison" className="p-4 sm:p-5 space-y-3.5 min-w-0 bg-sl-surface">
         <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <h2 className="text-sm font-bold text-sl-ink text-balance">
+            <AlertTriangle className="w-4 h-4 text-sl-hold shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <h2 className="text-sm font-medium text-sl-ink text-balance">
               Spatial Mismatch {"\u2014"} Hold Rigging Before Bolting
             </h2>
           </div>
 
           {/* Side-by-side Comparison Connector */}
-          <div className="inline-flex flex-wrap items-center gap-1.5 border border-sl-hairline-strong bg-sl-recessed px-2.5 py-1 text-xs tabular-figures shrink-0">
-            <span className="text-sl-brand font-semibold">
+          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-stock border border-sl-hairline bg-sl-recessed px-3 py-1 text-xs tabular-figures shrink-0">
+            <span className="text-sl-hold font-medium">
               {observedZone} ({obsCoords.sheet})
             </span>
-            <ArrowRight className="w-3 h-3 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            <span className="font-semibold text-sl-ink">
+            <ArrowRight className="w-3 h-3 text-sl-hold shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="font-medium text-sl-ink">
               {expectedZone} ({expCoords.sheet})
             </span>
           </div>
@@ -406,7 +406,7 @@ export function FloorplanOverlay({ result }: Props) {
         </div>
 
         {locationRisk && (
-          <div className="border-t border-b border-sl-brand/30 bg-sl-brand-tint px-3.5 py-2.5 text-xs text-sl-secondary flex flex-wrap items-baseline justify-between gap-2">
+          <div className="rounded-inner border border-sl-hold/30 bg-sl-hold-tint px-3.5 py-2.5 text-xs text-sl-secondary flex flex-wrap items-baseline justify-between gap-2">
             <span>
               <strong className="font-semibold text-sl-ink">Rework prevented:</strong> {locationRisk}
             </span>

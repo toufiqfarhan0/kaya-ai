@@ -20,7 +20,7 @@ if (-not (Test-Path (Join-Path $Root "data\sitelens.db"))) {
 Write-Host "Starting SiteLens FastAPI backend on http://127.0.0.1:$ApiPort ..."
 $apiProc = Start-Process -FilePath $Py -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "$ApiPort" -WorkingDirectory (Join-Path $Root "backend") -PassThru
 
-Write-Host "Starting SiteLens Next.js UI on http://127.0.0.1:$WebPort/?demo=1 ..."
+Write-Host "Starting SiteLens Next.js UI on http://127.0.0.1:$WebPort/workbench ..."
 $env:NEXT_PUBLIC_API_URL = "http://127.0.0.1:$ApiPort"
 try {
     Push-Location (Join-Path $Root "web")

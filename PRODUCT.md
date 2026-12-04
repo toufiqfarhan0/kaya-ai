@@ -35,7 +35,7 @@ Unlike generic multimodal vision wrappers that guess answers on uncertain text, 
 ## Evidence on Hand
 
 - `data/project_horizon/` seeded 12MW Tier-III Data Center fixture set (8 PO lines, 6 CAD zones, 4 architectural `.svg` floorplans, real uploaded nameplate verification tested with `real_internet_nameplate.jpg`).
-- Automated test coverage: `30` backend `pytest` checks (`mypy --strict`, `ruff`), `8` React Testing Library Vitest specs, and `2` Microsoft Edge Playwright end-to-end specs.
+- Automated test coverage: `38` backend `pytest` checks (`mypy --strict`, `ruff`), `11` React Testing Library Vitest specs, and `2` Playwright end-to-end specs covering `/`, `/workbench`, `/docs`, and `/pitch`.
 
 ## Accessibility & Inclusion
 

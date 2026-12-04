@@ -8,6 +8,9 @@ import { McpInspectorDrawer } from "@/components/McpInspectorDrawer";
 import { ProjectRegistryDialog } from "@/components/ProjectRegistryDialog";
 import { SiteWalkLedger } from "@/components/SiteWalkLedger";
 import SiteLensLandingPage from "@/app/page";
+import SiteLensWorkbenchPage from "@/app/workbench/page";
+import SiteLensDocsPage from "@/app/docs/page";
+import SiteLensPitchPage from "@/app/pitch/page";
 import { importProjectBundle } from "@/lib/api";
 import type { ProjectImportPayload, ProjectOverview, SiteLensResponse } from "@/lib/types";
 
@@ -316,16 +319,74 @@ describe("SiteLens UI Components", () => {
     fetchSpy.mockRestore();
   });
 
-  it("renders Orb-inspired hero and interactive FAQ accordion on landing page", () => {
+  it("renders hero statement, walkthrough MP4/GIF switcher, and FAQ accordion on landing page", () => {
     render(<SiteLensLandingPage />);
-    expect(screen.getByText(/Your site\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Your drawings\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Never guess\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Verify sites\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Match specs\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Stop rework\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/8 PO lines/i)).not.toBeInTheDocument();
+    const videoEl = document.querySelector("video");
+    expect(videoEl).toBeTruthy();
+    expect(videoEl?.getAttribute("src")).toBe("/videos/sitelens-workbench-demo.mp4");
+
+    fireEvent.click(screen.getByRole("button", { name: "GIF" }));
+    expect(
+      screen.getByAltText(/Animated GIF walkthrough of the live SiteLens workbench/i)
+    ).toHaveAttribute("src", "/videos/sitelens-workbench-demo.gif");
+
+    expect(
+      screen.getByRole("button", { name: /Can a resolved human handoff be accidentally submitted twice/i })
+    ).toBeInTheDocument();
     const q2 = screen.getByRole("button", {
       name: /What works offline in local mode versus hybrid mode/i,
     });
     expect(q2).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(q2);
     expect(q2).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("renders dedicated /workbench page with interactive heading and docs link", () => {
+    render(<SiteLensWorkbenchPage />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: /Live field workbench/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Read user & MCP docs/i })).toHaveAttribute(
+      "href",
+      "/docs"
+    );
+  });
+
+  it("renders Docs page with workflows, 2 site plates, and all 6 Amber MCP tools", () => {
+    render(<SiteLensDocsPage />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: /How teams and Amber use SiteLens\./i })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/8 PO lines/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText("verify_site_equipment").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("reconcile_gate_delivery").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("process_site_walk_audio").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("locate_material").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("resolve_human_handoff")).toBeInTheDocument();
+    expect(screen.getByText("list_projects")).toBeInTheDocument();
+  });
+
+  it("steps through Pitch deck via Continue, dots, and keyboard ArrowRight/ArrowLeft", () => {
+    render(<SiteLensPitchPage />);
+    expect(screen.getByText("Slide 1 / 9")).toBeInTheDocument();
+    expect(screen.queryByText(/8 PO lines/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+    expect(screen.getByText("Slide 2 / 9")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(screen.getByText("Slide 3 / 9")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(screen.getByText("Slide 2 / 9")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Slide 8" }));
+    expect(screen.getByText("Slide 8 / 9")).toBeInTheDocument();
+    expect(screen.getByAltText(/Level 4 mechanical penthouse chiller bay/i)).toBeInTheDocument();
+    expect(screen.getByAltText(/Gate B receiving bay electrical conduit racks/i)).toBeInTheDocument();
   });
 });
