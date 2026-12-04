@@ -96,3 +96,99 @@ def test_pii_sanitizer_handles_unprefixed_names_indian_phones_and_role_guards() 
 
 
 def test_voltage_normalization_strips_phase_suffix_no_false_spec_mismatch(
+    tmp_path: Path, response_schema: dict[str, Any]
+) -> None:
+    assert _norm_voltage("480V 3-PHASE") == "480"
+    assert _norm_voltage("480V / 3PH") == "480"
+    assert _norm_voltage("480 VAC") == "480"
+    assert _norm_voltage("208/120V 3-Phase") == "208/120"
+
+    gv = _VOLT_RE.search("480V 3-PHASE")
+    assert gv is not None and gv.group(1).replace(" ", "").upper() == "480V"
+
+    db_file = tmp_path / "volt.db"
+    store = seed_database(db_file, DATA_DIR)
+    obs = EquipmentObservation(
+        source_label="unseen_480v_3ph.png",
+        asset_tag="GEN-01",
+        serial="CAT32G77410",
+        model="Caterpillar C32 1000kW",
+        observed_zone_id="YARD-PAD-01",
+        observed_voltage="480V 3-PHASE",
+        ocr_quality=0.92,
+        ocr_bboxes=["TAG GEN-01 | 480V 3-PHASE | Driver checked in"],
+        models_used=["gemini-3.5-flash-lite"],
+        input_tokens=10,
+        output_tokens=10,
+        faces_blurred=0,
+        plates_blurred=0,
+        mode="hybrid",
+    )
+    res = verify_equipment(store, project_id="PROJ-HORIZON-DC1", observation=obs, latency_ms=12)
+    jsonschema.validate(instance=res.model_dump(), schema=response_schema)
+    assert res.verdict == "VERIFIED_MATCH"
+    assert res.privacy_audit.pii_redacted is False
+
+
+def test_locate_material_enriches_coords_and_scrubs_query_pii(tmp_path: Path, response_schema: dict[str, Any]) -> None:
+    db_file = tmp_path / "locate.db"
+    store = seed_database(db_file, DATA_DIR)
+
+    res = locate_warehouse_material(store, project_id="PROJ-HORIZON-DC1", query="SWB-M1")
+    jsonschema.validate(instance=res.model_dump(), schema=response_schema)
+    assert res.verdict == "LOCATED"
+    assert res.privacy_audit.pii_redacted is False
+    entity = res.matched_entities[0]
+    assert "storage_coords" in entity
+    assert "target_coords" in entity
+    assert str(entity["storage_coords"]["svg_file"]).startswith("floorplans/")
+    assert not str(entity["storage_coords"]["svg_file"]).startswith("floorplans/floorplans/")
+    assert not str(entity["target_coords"]["svg_file"]).startswith("floorplans/floorplans/")
+    assert any(c.source_type == "drawing" for c in res.citations)
+
+    pii_query = locate_warehouse_material(
+        store,
+        project_id="PROJ-HORIZON-DC1",
+        query="Call Rajesh Patel about UNKNOWN-99",
+    )
+    assert pii_query.verdict == "UNMATCHED_FLAG"
+    assert pii_query.privacy_audit.pii_redacted is True
+    assert "Rajesh Patel" not in pii_query.summary
+    assert "Rajesh Patel" not in pii_query.handoff_reason
+
+
+def test_invalid_wav_rejected_with_400_and_api_key_rate_limit_work(tmp_path: Path) -> None:
+    db_file = tmp_path / "sec.db"
+    seed_database(db_file, DATA_DIR)
+
+    # First test WAV magic-byte rejection + valid WAV acceptance
+    app = create_app(_make_settings(db_file))
+    client = TestClient(app)
+
+    bad_wav = client.post(
+        "/api/v1/process-site-walk/upload",
+        files={"file": ("evil.wav", b"MZ\x90\x00not-a-wave-header", "audio/wav")},
+        data={"project_id": "PROJ-HORIZON-DC1"},
+    )
+    assert bad_wav.status_code == 400
+    assert "RIFF/WAVE" in bad_wav.json()["detail"]
+
+    bad_b64_wav = client.post(
+        "/api/v1/process-site-walk",
+        json={
+            "project_id": "PROJ-HORIZON-DC1",
+            "audio_path_or_b64": base64.b64encode(b"MZ_FAKE_EXECUTABLE").decode("ascii"),
+        },
+    )
+    assert bad_b64_wav.status_code == 400
+
+    valid_wav = (DATA_DIR / "fixtures" / "sitewalk_memo.wav").read_bytes()
+    good_wav = client.post(
+        "/api/v1/process-site-walk/upload",
+        files={"file": ("sitewalk_memo.wav", valid_wav, "audio/wav")},
+        data={"project_id": "PROJ-HORIZON-DC1", "speaker_role": "PM Jane Smith"},
+    )
+    assert good_wav.status_code == 200
+    assert good_wav.json()["privacy_audit"]["synthetic_actor_id"] == "SUPT-01"
+    assert "Jane Smith" not in good_wav.text
+
