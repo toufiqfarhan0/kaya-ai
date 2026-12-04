@@ -497,3 +497,113 @@ def verify_equipment(
             candidates=[
                 {
                     "entity_id": str(row["id"]),
+                    "entity_type": "po_line",
+                    "label": f"{row['asset_tag']} expected at {expected_zone_id}",
+                    "score": top.score,
+                    "zone_id": expected_zone_id,
+                    "po_id": str(row["po_id"]),
+                }
+            ],
+        )
+        summary = (
+            f"Matched {row['asset_tag']} to {row['po_id']} Line {row['line_number']}, "
+            f"but room placement could not be confirmed. Verify {expected_zone_id} before bolting."
+        )
+        actions.append(
+            RecommendedAction(
+                action="CONFIRM_LOCATION_BEFORE_BOLTING",
+                target=expected_zone_id,
+                requires_approval=True,
+                detail=f"Take a photo showing the room placard or confirm {row['asset_tag']} is in {expected_zone_id}.",
+            )
+        )
+    else:
+        verdict = "VERIFIED_MATCH"
+        status = "OK"
+        summary = (
+            f"Verified {row['asset_tag']} ({row['model']}, S/N {row['serial']}) in "
+            f"{expected_zone_id} matching {row['po_id']} Line {row['line_number']}."
+        )
+        actions.append(
+            RecommendedAction(
+                action="CLEAR_FOR_INSTALLATION",
+                target=expected_zone_id,
+                requires_approval=False,
+                detail=f"Proceed per Drawing {expected_zone['sheet'] if expected_zone else expected_zone_id}.",
+            )
+        )
+
+    matched_entity = {
+        "entity_type": "equipment",
+        "id": row["id"],
+        "asset_tag": row["asset_tag"],
+        "model": row["model"],
+        "serial": row["serial"],
+        "po_id": row["po_id"],
+        "po_line": row["line_number"],
+        "observed_zone": resolved_zone,
+        "observed_coords": (
+            {
+                "sheet": observed_zone["sheet"],
+                "grid": observed_zone["grid"],
+                "svg_file": observed_zone["svg_file"],
+                "x": observed_zone["pin_x"],
+                "y": observed_zone["pin_y"],
+            }
+            if observed_zone
+            else None
+        ),
+        "expected_zone": expected_zone_id,
+        "expected_coords": (
+            {
+                "sheet": expected_zone["sheet"],
+                "grid": expected_zone["grid"],
+                "svg_file": expected_zone["svg_file"],
+                "x": expected_zone["pin_x"],
+                "y": expected_zone["pin_y"],
+            }
+            if expected_zone
+            else None
+        ),
+    }
+
+    evidence_hash = compute_evidence_hash(
+        {
+            "request_id": request_id,
+            "verdict": verdict,
+            "matched_id": row["id"],
+            "observed_zone": resolved_zone,
+            "discrepancies": [d.model_dump() for d in discrepancies],
+        }
+    )
+
+    resp = SiteLensResponse(
+        request_id=request_id,
+        tool="verify_site_equipment",
+        project_id=project_id,
+        status=status,  # type: ignore[arg-type]
+        verdict=verdict,  # type: ignore[arg-type]
+        confidence=clamp_confidence(top.score),
+        needs_human_review=needs_human_review,
+        handoff_id=loc_handoff_id,
+        handoff_reason=handoff_reason,
+        summary=summary,
+        matched_entities=[matched_entity],
+        discrepancies=discrepancies,
+        citations=cites,
+        recommended_actions=actions,
+        privacy_audit=privacy,
+        telemetry=telemetry,
+        evidence_hash=evidence_hash,
+    )
+    store.append_audit(
+        request_id,
+        project_id,
+        "verify_site_equipment",
+        resp.verdict,
+        resp.confidence,
+        resp.needs_human_review,
+        resp.evidence_hash,
+        resp.model_dump_json(),
+    )
+    return resp
