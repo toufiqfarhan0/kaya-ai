@@ -1,0 +1,108 @@
+/* Hallmark · theme: custom (monograph) · posture: restrained · chrome: N1/F1 · hero: Split · redesign: full · surface: absolute · copy: verbatim · built: sitelens */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · cut overlapping workbench shelf, 6-col truncated pills, boxed KPI chips, icon-tile dropzones, and logo monogram box */
+/* Hallmark · dropped sl-hero-grid · 47c removed decorative SVG grid pattern from schematic frame */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Obsidian Command Plate */
+  --sl-cmd: 17 17 17;               /* #111111 */
+  --sl-cmd-surface: 24 24 23;       /* #181817 */
+  --sl-cmd-border: 46 46 43;        /* #2e2e2b */
+  --sl-cmd-mute: 168 166 158;       /* #a8a69e */
+  --sl-backdrop: 17 17 17;
+
+  /* Archival Rag Paper & Drafting Sheets */
+  --sl-canvas: 244 243 239;         /* #f4f3ef */
+  --sl-surface: 255 255 255;        /* #ffffff */
+  --sl-recessed: 236 234 227;       /* #eceae3 */
+  --sl-plate: 249 248 244;          /* #f9f8f4 */
+  --sl-hairline: 210 207 197;       /* #d2cfc5 */
+  --sl-hairline-strong: 158 155 144;/* #9e9b90 */
+
+  /* Carbon Ink Hierarchy */
+  --sl-ink: 17 17 17;               /* #111111 */
+  --sl-secondary: 56 55 51;         /* #383733 */
+  --sl-mute: 89 87 80;              /* #595750 */
+
+  /* Single Chromatic Accent — Safety Vermilion (#B8330A) */
+  --sl-brand: 184 51 10;            /* #b8330a */
+  --sl-brand-hover: 143 38 6;       /* #8f2606 */
+  --sl-brand-bright: 240 106 61;    /* #f06a3d (light step for dark plate) */
+  --sl-brand-tint: 252 241 237;     /* #fcf1ed */
+
+  --sl-accent: 184 51 10;
+  --sl-accent-hover: 143 38 6;
+  --sl-accent-tint: 252 241 237;
+
+  /* Strict Monochrome Nominal & Review States */
+  --sl-ok: 17 17 17;
+  --sl-ok-tint: 236 234 227;
+
+  --sl-warn: 56 55 51;
+  --sl-warn-tint: 236 234 227;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 4.5rem;
+}
+
+html,
+body {
+  overflow-x: clip;
+  background-color: rgb(var(--sl-canvas));
+  color: rgb(var(--sl-ink));
+  color-scheme: light;
+  caret-color: rgb(var(--sl-brand));
+  scrollbar-color: rgb(var(--sl-hairline-strong)) rgb(var(--sl-canvas));
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  text-underline-offset: 4px;
+}
+
+.tabular-figures {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Flat Obsidian Opening Plate — zero glows, gradients, or grid wallpaper */
+.sl-cmd-grid {
+  background-color: rgb(var(--sl-cmd));
+}
+
+/* Archival Drafting Sheet behind SVG architectural floorplans */
+.sl-blueprint-plate {
+  background-color: rgb(var(--sl-plate));
+}
+
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid rgb(var(--sl-brand));
+  outline-offset: 2px;
+}
+
+dialog::backdrop {
+  background-color: rgb(var(--sl-backdrop) / 0.72);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
