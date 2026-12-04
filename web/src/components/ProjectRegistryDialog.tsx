@@ -213,3 +213,234 @@ export function ProjectRegistryDialog({
   const auditRows = useMemo(() => overview?.audit_ledger ?? [], [overview]);
 
   const auditChartData = useMemo<AuditChartDatum[]>(() => {
+    return auditRows.slice(0, 12).map((a, i) => {
+      const conf = typeof a.confidence === "number" ? a.confidence : 0;
+      const respObj =
+        a.response && typeof a.response === "object"
+          ? (a.response as { telemetry?: { latency_ms?: number } })
+          : null;
+      const lat = typeof respObj?.telemetry?.latency_ms === "number" ? respObj.telemetry.latency_ms : 0;
+      const tool = String(a.tool ?? "");
+      return {
+        run: `#${i + 1} ${shortToolName(tool)}`,
+        tool,
+        verdict: String(a.verdict ?? ""),
+        latency_ms: lat,
+        confidence_pct: Math.round(conf * 100),
+      };
+    });
+  }, [auditRows]);
+
+  const tabs: { id: RegistryTab; label: string }[] = [
+    { id: "po_lines", label: `PO Lines (${poLines.length})` },
+    { id: "zones", label: `Zones (${zones.length})` },
+    { id: "warehouse", label: `Warehouse (${warehouse.length})` },
+    { id: "handoffs", label: `Handoffs (${handoffs.length})` },
+    { id: "audit", label: `Audit (${auditRows.length})` },
+    { id: "import", label: "Import project" },
+  ];
+
+  function handleTabKeyDown(e: React.KeyboardEvent, idx: number) {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabs.length - 1;
+    if (nextIdx !== null) {
+      e.preventDefault();
+      const targetTab = tabs[nextIdx];
+      if (targetTab) {
+        setTab(targetTab.id);
+        tabRefs.current[nextIdx]?.focus();
+      }
+    }
+  }
+
+  async function handleImportSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setImportError(null);
+
+    let parsed: ProjectImportPayload;
+    try {
+      parsed = JSON.parse(jsonText) as ProjectImportPayload;
+    } catch {
+      setImportError("Invalid JSON syntax. Fix brackets or quotes before importing.");
+      return;
+    }
+
+    if (!parsed || typeof parsed.project_id !== "string" || !parsed.project_id.trim()) {
+      setImportError("Missing required 'project_id' string (e.g. PROJ-BAYVIEW-02).");
+      return;
+    }
+    if (typeof parsed.name !== "string" || !parsed.name.trim()) {
+      setImportError("Missing required 'name' string describing the project.");
+      return;
+    }
+    if (!Array.isArray(parsed.zones) || parsed.zones.length === 0) {
+      setImportError("Provide at least one zone entry inside 'zones'.");
+      return;
+    }
+    if (!Array.isArray(parsed.po_lines) || parsed.po_lines.length === 0) {
+      setImportError("Provide at least one purchase order line inside 'po_lines'.");
+      return;
+    }
+
+    setImportBusy(true);
+    try {
+      const summary = await importProjectBundle(parsed);
+      await onProjectImported(summary);
+      onClose();
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Could not import project bundle.");
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={() => {
+        if (!importBusy) onClose();
+      }}
+      preventClose={importBusy}
+      title="Project Truth Registry & Audit Trail"
+      subtitle={
+        overview
+          ? `${overview.project_id} / ${poLines.length} PO lines / ${zones.length} zones`
+          : "Loading project index…"
+      }
+      className="w-[min(880px,calc(100vw-2rem))]"
+    >
+      <div className="space-y-4">
+        <div
+          role="tablist"
+          aria-label="Project registry sections"
+          className="flex flex-wrap items-center gap-0 rounded-none border border-sl-hairline-strong bg-sl-recessed divide-x divide-sl-hairline-strong"
+        >
+          {tabs.map((t, idx) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                ref={(el) => {
+                  tabRefs.current[idx] = el;
+                }}
+                id={`${baseId}-tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls={`${baseId}-panel-${t.id}`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setTab(t.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                className={`min-h-[38px] px-3 py-1.5 rounded-none text-xs whitespace-nowrap transition-colors duration-150 ${
+                  active
+                    ? "bg-sl-surface text-sl-ink font-bold border-b-2 border-sl-brand"
+                    : "text-sl-secondary font-medium hover:text-sl-ink hover:bg-sl-surface/70"
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          role="tabpanel"
+          id={`${baseId}-panel-${tab}`}
+          aria-labelledby={`${baseId}-tab-${tab}`}
+        >
+          {tab === "po_lines" && (
+            <div className="overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-sl-recessed text-sl-ink border-b border-sl-hairline-strong text-xs font-semibold">
+                  <tr>
+                    <th className="py-2.5 px-3">PO</th>
+                    <th className="py-2.5 px-3">Tag</th>
+                    <th className="py-2.5 px-3">Description</th>
+                    <th className="py-2.5 px-3">Expected zone</th>
+                    <th className="py-2.5 px-3 text-right">Qty</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sl-hairline">
+                  {poLines.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-4 px-3 text-sl-mute">
+                        No purchase order lines indexed for this project.
+                      </td>
+                    </tr>
+                  ) : (
+                    poLines.map((row, i) => (
+                      <tr
+                        key={`${String(row.po_id ?? "")}:${String(row.line_number ?? i)}`}
+                        className="hover:bg-sl-recessed/50 transition-colors"
+                      >
+                        <td className="py-2.5 px-3 tabular-figures font-semibold text-sl-ink whitespace-nowrap">
+                          {String(row.po_id ?? "")}:{String(row.line_number ?? 1)}
+                        </td>
+                        <td className="py-2.5 px-3 tabular-figures font-medium text-sl-ink whitespace-nowrap">
+                          {String(row.asset_tag ?? "")}
+                        </td>
+                        <td className="py-2.5 px-3 text-sl-secondary">{String(row.description ?? "")}</td>
+                        <td className="py-2.5 px-3 tabular-figures text-sl-secondary whitespace-nowrap">
+                          {String(row.expected_zone_id ?? "")}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-figures whitespace-nowrap text-sl-ink">
+                          {String(row.previously_received_qty ?? 0)} / {String(row.ordered_qty ?? 0)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === "zones" && (
+            <div className="overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-sl-recessed text-sl-ink border-b border-sl-hairline-strong text-xs font-semibold">
+                  <tr>
+                    <th className="py-2.5 px-3">Zone ID</th>
+                    <th className="py-2.5 px-3">Area name</th>
+                    <th className="py-2.5 px-3">Level</th>
+                    <th className="py-2.5 px-3">Sheet</th>
+                    <th className="py-2.5 px-3">Grid</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sl-hairline">
+                  {zones.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-4 px-3 text-sl-mute">
+                        No drawing zones registered for this project.
+                      </td>
+                    </tr>
+                  ) : (
+                    zones.map((z) => (
+                      <tr key={z.zone_id} className="hover:bg-sl-recessed/50 transition-colors">
+                        <td className="py-2.5 px-3 tabular-figures font-semibold text-sl-ink whitespace-nowrap">
+                          {z.zone_id}
+                        </td>
+                        <td className="py-2.5 px-3 text-sl-secondary">{z.name}</td>
+                        <td className="py-2.5 px-3 text-sl-secondary whitespace-nowrap">{z.level}</td>
+                        <td className="py-2.5 px-3 tabular-figures text-sl-secondary whitespace-nowrap">
+                          {z.sheet} ({z.rev})
+                        </td>
+                        <td className="py-2.5 px-3 tabular-figures text-sl-mute whitespace-nowrap">
+                          {z.grid}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === "warehouse" && (
+            <div className="overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-sl-recessed text-sl-ink border-b border-sl-hairline-strong text-xs font-semibold">
+                  <tr>
+                    <th className="py-2.5 px-3">Tag</th>
