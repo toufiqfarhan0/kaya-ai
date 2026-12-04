@@ -356,3 +356,166 @@ export default function SiteLensLandingPage() {
               </div>
 
               {/* Right: Architectural Trace Proof Specimen */}
+              <div className="lg:col-span-6 min-w-0">
+                <div className="bg-sl-cmd-surface border border-sl-cmd-border rounded-none p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-sl-cmd-mute tabular-figures">
+                      Verification trace / PO-4419
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 border-b border-sl-brand-bright pb-0.5 text-xs font-bold text-sl-brand-bright whitespace-nowrap">
+                      <ShieldAlert className="w-3.5 h-3.5 text-sl-brand-bright" strokeWidth={1.75} aria-hidden="true" />
+                      WRONG FLOOR INTERCEPT
+                    </span>
+                  </div>
+
+                  <SpatialTraceSchematic />
+
+                  <dl className="grid grid-cols-1 min-[340px]:grid-cols-3 divide-y min-[340px]:divide-y-0 min-[340px]:divide-x divide-sl-cmd-border border-t border-b border-sl-cmd-border">
+                    <div className="px-0 min-[340px]:px-3 py-2.5 space-y-0.5 min-[340px]:first:pl-0">
+                      <dt className="text-xs text-sl-cmd-mute">Rework blocked</dt>
+                      <dd className="text-sm font-bold text-white tabular-figures">
+                        $50K+
+                      </dd>
+                    </div>
+                    <div className="px-0 min-[340px]:px-3 py-2.5 space-y-0.5">
+                      <dt className="text-xs text-sl-cmd-mute">Local / hybrid</dt>
+                      <dd className="text-sm font-bold text-white tabular-figures">
+                        $0.00 / $0.00014
+                      </dd>
+                    </div>
+                    <div className="px-0 min-[340px]:px-3 py-2.5 space-y-0.5 min-[340px]:last:pr-0">
+                      <dt className="text-xs text-sl-cmd-mute">Auto-hold gate</dt>
+                      <dd className="text-sm font-bold text-sl-brand-bright tabular-figures">
+                        &lt; 0.78
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <span className="text-xs text-sl-cmd-mute tabular-figures">
+                      RapidOCR v4 / OpenCV blur / SHA-256
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => jumpToScenario("ch4b_wrong_floor")}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] border-b border-sl-brand-bright pb-0.5 text-xs font-semibold text-white hover:text-sl-brand-bright whitespace-nowrap transition-colors"
+                    >
+                      Inspect CH-4B proof
+                      <ArrowDownRight className="w-3.5 h-3.5 text-sl-brand-bright" strokeWidth={1.75} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Flush Daylight Verification Workbench */}
+        <section
+          id="workbench"
+          aria-label="Live SiteLens verification workbench"
+          className="scroll-mt-20 max-w-[1280px] mx-auto px-4 sm:px-6 pt-10 sm:pt-12 pb-20 sm:pb-24"
+        >
+          <SiteLensWorkbench externalTrigger={trigger} onOverviewChange={setOverview} />
+        </section>
+
+        {/* Ruled Horizontal Ledger: Workflows */}
+        <section
+          id="specification"
+          className="scroll-mt-20 border-t border-sl-hairline-strong py-20 sm:py-24"
+        >
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
+            <div className="lg:col-span-4 space-y-3">
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-sl-ink text-balance">
+                Cited operational checks.
+              </h2>
+              <p className="text-sm text-sl-secondary leading-relaxed max-w-[38ch]">
+                Three workflows anchored to physical field capture, local privacy redaction, and
+                purchase order truth.
+              </p>
+            </div>
+
+            <div className="lg:col-span-8 border-t border-b border-sl-hairline-strong divide-y divide-sl-hairline-strong">
+              {WORKFLOW_ROWS.map((row, index) => (
+                <div
+                  key={row.scenarioId}
+                  className="py-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                >
+                  <div className="space-y-2 max-w-[58ch]">
+                    <div className="flex flex-wrap items-baseline gap-3">
+                      <span className="text-xs font-bold text-sl-brand tabular-figures">
+                        0{index + 1}
+                      </span>
+                      <h3 className="text-base font-bold text-sl-ink">{row.title}</h3>
+                      <span className="text-xs text-sl-mute bg-sl-recessed border border-sl-hairline-strong px-2 py-0.5 tabular-figures">
+                        {row.tool}
+                      </span>
+                    </div>
+                    <p className="text-sm text-sl-secondary leading-relaxed">{row.summary}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => jumpToScenario(row.scenarioId)}
+                    className="shrink-0 inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-none border border-sl-ink bg-sl-surface hover:bg-sl-ink hover:text-white text-xs font-semibold text-sl-ink whitespace-nowrap transition-colors"
+                  >
+                    {row.actionLabel}
+                    <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Continuous Horizontal Pipeline & Specification Matrix */}
+        <section
+          id="architecture"
+          className="scroll-mt-20 border-t border-sl-hairline-strong py-20 sm:py-24 bg-sl-surface"
+        >
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 space-y-10">
+            <div className="max-w-2xl space-y-3">
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-sl-ink text-balance">
+                End-to-end verification contract.
+              </h2>
+              <p className="text-sm text-sl-secondary leading-relaxed max-w-[56ch]">
+                Every check clears local PII redaction and SQLite matching. SiteLens then issues cited proof to field crews or Amber.
+              </p>
+            </div>
+
+            <div className="border border-sl-hairline-strong">
+              <ol className="grid grid-cols-1 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-sl-hairline-strong">
+                {PIPELINE_STAGES.map((stage, idx) => {
+                  const selected = activeStageIdx === idx;
+                  return (
+                    <li key={stage.title}>
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setActiveStageIdx(idx)}
+                        className={`w-full h-full text-left rounded-none p-5 space-y-2 transition-colors duration-150 ${
+                          selected
+                            ? "bg-sl-brand-tint border-b-2 border-sl-brand"
+                            : "bg-sl-surface hover:bg-sl-recessed"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-sl-brand tabular-figures">
+                            Stage {stage.code}
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className={`w-2 h-2 rounded-none ${
+                              selected ? "bg-sl-brand" : "bg-sl-hairline-strong"
+                            }`}
+                          />
+                        </div>
+                        <div className="text-sm font-bold text-sl-ink">{stage.title}</div>
+                        <p className="text-xs text-sl-secondary leading-relaxed">{stage.detail}</p>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {activeStage && (
+                <div className="border-t border-sl-cmd-border bg-sl-cmd text-white px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
