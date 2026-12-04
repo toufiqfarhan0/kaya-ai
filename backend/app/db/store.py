@@ -451,3 +451,117 @@ class SiteLensStore:
                 out.append(d)
             return out
 
+    def resolve_handoff_idempotent(
+        self,
+        handoff_id: str,
+        selected_entity_id: str,
+        decision: str,
+        reviewer_role: str,
+        idempotency_key: str,
+    ) -> tuple[dict[str, Any], bool]:
+        """Resolve an OPEN handoff or return existing receipt for matching idempotency_key.
+
+        Returns (handoff_record, created_new_resolution).
+        """
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            existing_by_key = conn.execute(
+                "SELECT * FROM handoffs WHERE idempotency_key = ?", (idempotency_key,)
+            ).fetchone()
+            if existing_by_key is not None:
+                data = dict(existing_by_key)
+                if (
+                    data["handoff_id"] != handoff_id
+                    or data["selected_entity_id"] != selected_entity_id
+                    or data["decision"] != decision
+                ):
+                    raise ValueError("idempotency_key already bound to a different handoff, candidate, or decision")
+                data["candidates"] = json.loads(data["candidates_json"])
+                return data, False
+
+            row = conn.execute("SELECT * FROM handoffs WHERE handoff_id = ?", (handoff_id,)).fetchone()
+            if row is None:
+                raise KeyError(f"Unknown handoff_id: {handoff_id}")
+
+            data = dict(row)
+            candidates = json.loads(data["candidates_json"])
+            valid_ids = {str(c.get("entity_id", "")) for c in candidates}
+            if valid_ids and selected_entity_id not in valid_ids:
+                raise ValueError(f"selected_entity_id '{selected_entity_id}' not in candidate set {sorted(valid_ids)}")
+            if not valid_ids and decision == "APPROVE_MATCH":
+                po_match = conn.execute(
+                    "SELECT 1 FROM po_lines WHERE project_id = ? AND (id = ? OR asset_tag = ?)",
+                    (data["project_id"], selected_entity_id, selected_entity_id),
+                ).fetchone()
+                if po_match is None:
+                    raise ValueError(f"Cannot APPROVE_MATCH unknown entity '{selected_entity_id}' without candidates.")
+            if data["status"] == "RESOLVED":
+                raise ValueError(f"handoff_id '{handoff_id}' is already resolved under a different key")
+
+            now = datetime.now(UTC).isoformat()
+            cur = conn.execute(
+                """
+                UPDATE handoffs
+                SET status = 'RESOLVED',
+                    selected_entity_id = ?,
+                    decision = ?,
+                    reviewer_role = ?,
+                    idempotency_key = ?,
+                    resolved_at = ?
+                WHERE handoff_id = ? AND status = 'OPEN'
+                """,
+                (selected_entity_id, decision, reviewer_role, idempotency_key, now, handoff_id),
+            )
+            if cur.rowcount != 1:
+                raise ValueError(f"handoff_id '{handoff_id}' was concurrently resolved under a different key")
+            updated = conn.execute("SELECT * FROM handoffs WHERE handoff_id = ?", (handoff_id,)).fetchone()
+            assert updated is not None
+            result = dict(updated)
+            result["candidates"] = json.loads(result["candidates_json"])
+            return result, True
+
+    def append_audit(
+        self,
+        request_id: str,
+        project_id: str,
+        tool: str,
+        verdict: str,
+        confidence: float,
+        needs_human_review: bool,
+        evidence_hash: str,
+        response_json: str,
+    ) -> None:
+        now = datetime.now(UTC).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO audit_ledger (
+                    request_id, project_id, tool, verdict, confidence,
+                    needs_human_review, evidence_hash, response_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    request_id,
+                    project_id,
+                    tool,
+                    verdict,
+                    confidence,
+                    1 if needs_human_review else 0,
+                    evidence_hash,
+                    response_json,
+                    now,
+                ),
+            )
+
+    def list_audit(self, project_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM audit_ledger WHERE project_id = ? ORDER BY id DESC LIMIT ?",
+                (project_id, limit),
+            ).fetchall()
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                d = dict(r)
+                d["response"] = json.loads(d["response_json"])
+                out.append(d)
+            return out
