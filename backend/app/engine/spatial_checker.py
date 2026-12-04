@@ -332,3 +332,168 @@ def verify_equipment(
 
     # Confident unique match -> check location & voltage spec
     row = top.po_line
+    expected_zone_id = str(row["expected_zone_id"])
+    expected_zone = store.get_zone(project_id, expected_zone_id)
+    observed_zone = store.get_zone(project_id, resolved_zone) if resolved_zone else None
+
+    cites = [
+        Citation(
+            source_type="purchase_order",
+            doc_id=str(row["po_id"]),
+            ref=f"Line {row['line_number']} ({row['asset_tag']} -> {expected_zone_id})",
+        )
+    ]
+    if expected_zone:
+        cites.append(
+            Citation(
+                source_type="drawing",
+                doc_id=str(expected_zone["sheet"]),
+                ref=f"{expected_zone['rev']}, Grid {expected_zone['grid']}, {expected_zone['name']}",
+                url_or_path=str(expected_zone["svg_file"]),
+            )
+        )
+    discrepancies: list[Discrepancy] = []
+    if row.get("submittal_id"):
+        sub = store.get_submittal(project_id, str(row["submittal_id"]))
+        cites.append(
+            Citation(
+                source_type="submittal",
+                doc_id=str(row["submittal_id"]),
+                ref=f"Approved Rating {row['expected_voltage']} ({row['model']})",
+            )
+        )
+        if sub and str(sub.get("status", "")).upper() in {"REJECTED", "HOLD"}:
+            discrepancies.append(
+                Discrepancy(
+                    code="SUBMITTAL_NOT_APPROVED",
+                    severity="CRITICAL",
+                    observed=f"Submittal {row['submittal_id']} status={sub['status']}",
+                    expected="APPROVED submittal prior to installation",
+                    estimated_rework_risk="Unapproved equipment installed on site",
+                )
+            )
+    cites.extend(ocr_citations)
+
+    obs_serial_n = _norm(observation.serial)
+    exp_serial_n = _norm(str(row.get("serial", "")))
+    if obs_serial_n and exp_serial_n and exp_serial_n != "SN-TBD" and obs_serial_n != exp_serial_n:
+        discrepancies.append(
+            Discrepancy(
+                code="SERIAL_MISMATCH",
+                severity="HIGH",
+                observed=f"S/N {observation.serial}",
+                expected=f"PO S/N {row['serial']}",
+                estimated_rework_risk="Wrong unit or swapped asset tag",
+            )
+        )
+    obs_model_n = _norm(observation.model)
+    exp_model_n = _norm(str(row.get("model", "")))
+    if len(obs_model_n) >= 5 and len(exp_model_n) >= 5 and not _model_equiv(obs_model_n, exp_model_n):
+        discrepancies.append(
+            Discrepancy(
+                code="MODEL_MISMATCH",
+                severity="HIGH",
+                observed=f"Model {observation.model}",
+                expected=f"PO Model {row['model']}",
+                estimated_rework_risk="Unapproved equipment model substitution",
+            )
+        )
+
+    actions: list[RecommendedAction] = []
+
+    if resolved_zone and resolved_zone != expected_zone_id:
+        obs_sheet = observed_zone["sheet"] if observed_zone else resolved_zone
+        exp_sheet = expected_zone["sheet"] if expected_zone else expected_zone_id
+        exp_grid = expected_zone["grid"] if expected_zone else "?"
+        discrepancies.append(
+            Discrepancy(
+                code="LOCATION_MISMATCH",
+                severity="CRITICAL",
+                observed=f"{resolved_zone} (Sheet {obs_sheet})",
+                expected=f"{expected_zone_id} (Sheet {exp_sheet} Grid {exp_grid})",
+                estimated_rework_risk="Crane re-rigging + critical-path installation delay",
+            )
+        )
+        actions.extend(
+            [
+                RecommendedAction(
+                    action="HOLD_INSTALL",
+                    target=resolved_zone,
+                    requires_approval=False,
+                    detail=f"Do NOT bolt {row['asset_tag']} in {resolved_zone}.",
+                ),
+                RecommendedAction(
+                    action="NOTIFY_RIGGING_LEAD",
+                    target="RIG-LEAD-01",
+                    requires_approval=True,
+                    detail=f"Relocate {row['asset_tag']} to {expected_zone_id} ({exp_sheet} Grid {exp_grid}).",
+                ),
+            ]
+        )
+
+    expected_v = str(row.get("expected_voltage", "N/A")).upper()
+    if (
+        observation.observed_voltage
+        and expected_v != "N/A"
+        and _norm_voltage(observation.observed_voltage) != _norm_voltage(expected_v)
+    ):
+        discrepancies.append(
+            Discrepancy(
+                code="VOLTAGE_SPEC_MISMATCH",
+                severity="CRITICAL",
+                observed=observation.observed_voltage.upper(),
+                expected=expected_v,
+                estimated_rework_risk="Equipment damage / failed energization inspection",
+            )
+        )
+        actions.append(
+            RecommendedAction(
+                action="QUARANTINE_SPEC_NONCONFORMANCE",
+                target=str(row["asset_tag"]),
+                requires_approval=True,
+                detail=f"Expected {expected_v} per {row.get('submittal_id') or row['po_id']}.",
+            )
+        )
+
+    needs_human_review = False
+    loc_handoff_id: str | None = None
+    handoff_reason: str | None = None
+
+    if any(d.code == "LOCATION_MISMATCH" for d in discrepancies):
+        verdict = "WRONG_LOCATION_CRITICAL"
+        status = "ACTION_REQUIRED"
+        summary = (
+            f"{row['asset_tag']} ({row['model']}, S/N {row['serial']}) is in "
+            f"{resolved_zone}, but {row['po_id']} Line {row['line_number']} and Drawing "
+            f"{expected_zone['sheet'] if expected_zone else expected_zone_id} specify "
+            f"{expected_zone_id}. STOP installation immediately."
+        )
+    elif discrepancies:
+        verdict = "SPEC_MISMATCH"
+        status = "ACTION_REQUIRED"
+        summary = (
+            f"{row['asset_tag']} ({row['model']}) has a specification mismatch "
+            f"against {row.get('submittal_id') or row['po_id']}."
+        )
+    elif resolved_zone is None:
+        verdict = "AMBIGUOUS_HANDOFF"
+        status = "NEEDS_HUMAN_REVIEW"
+        needs_human_review = True
+        loc_handoff_id = f"ho_{uuid.uuid4().hex[:10]}"
+        safe_zone_note = (
+            scrub_pii_text(observation.observed_zone_id, default_role="SUPT-01").clean_text
+            if observation.observed_zone_id
+            else "no placard"
+        )
+        handoff_reason = (
+            f"Matched {row['asset_tag']} ({row['po_id']} Line {row['line_number']}), "
+            f"but physical room/zone could not be verified ({safe_zone_note})."
+        )
+        store.create_handoff(
+            handoff_id=loc_handoff_id,
+            project_id=project_id,
+            tool="verify_site_equipment",
+            reason=handoff_reason,
+            candidates=[
+                {
+                    "entity_id": str(row["id"]),
