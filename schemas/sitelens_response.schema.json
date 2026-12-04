@@ -221,3 +221,226 @@
         },
         "detail": {
           "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "action",
+        "target",
+        "requires_approval"
+      ],
+      "title": "RecommendedAction",
+      "type": "object"
+    },
+    "Telemetry": {
+      "description": "Per-run model, token, cost, and latency accounting.",
+      "properties": {
+        "models_used": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Models Used",
+          "type": "array"
+        },
+        "input_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "estimated_cost_usd": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Estimated Cost Usd",
+          "type": "number"
+        },
+        "latency_ms": {
+          "minimum": 0,
+          "title": "Latency Ms",
+          "type": "integer"
+        },
+        "mode": {
+          "default": "local",
+          "enum": [
+            "local",
+            "hybrid"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "models_used",
+        "latency_ms"
+      ],
+      "title": "Telemetry",
+      "type": "object"
+    }
+  },
+  "description": "Canonical structured JSON envelope shared across SiteLens MCP tools and REST endpoints.",
+  "properties": {
+    "request_id": {
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "tool": {
+      "minLength": 1,
+      "title": "Tool",
+      "type": "string"
+    },
+    "project_id": {
+      "minLength": 1,
+      "title": "Project Id",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "OK",
+        "ACTION_REQUIRED",
+        "NEEDS_HUMAN_REVIEW",
+        "NO_MATCH",
+        "ERROR"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "verdict": {
+      "enum": [
+        "VERIFIED_MATCH",
+        "WRONG_LOCATION_CRITICAL",
+        "SPEC_MISMATCH",
+        "DELIVERY_COMPLETE",
+        "SHORT_SHIPMENT_HOLD",
+        "WRONG_ITEM_HOLD",
+        "ACTIONS_EXTRACTED",
+        "CONTAINS_AMBIGUITIES_REVIEW",
+        "LOCATED",
+        "HANDOFF_RESOLVED",
+        "AMBIGUOUS_HANDOFF",
+        "UNMATCHED_FLAG",
+        "NO_SYSTEM_ENTITIES_FOUND"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    },
+    "confidence": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Confidence",
+      "type": "number"
+    },
+    "needs_human_review": {
+      "title": "Needs Human Review",
+      "type": "boolean"
+    },
+    "handoff_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Handoff Id"
+    },
+    "handoff_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Handoff Reason"
+    },
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/CandidateOption"
+      },
+      "title": "Candidates",
+      "type": "array"
+    },
+    "summary": {
+      "minLength": 1,
+      "title": "Summary",
+      "type": "string"
+    },
+    "matched_entities": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Matched Entities",
+      "type": "array"
+    },
+    "discrepancies": {
+      "items": {
+        "$ref": "#/$defs/Discrepancy"
+      },
+      "title": "Discrepancies",
+      "type": "array"
+    },
+    "citations": {
+      "items": {
+        "$ref": "#/$defs/Citation"
+      },
+      "minItems": 1,
+      "title": "Citations",
+      "type": "array"
+    },
+    "recommended_actions": {
+      "items": {
+        "$ref": "#/$defs/RecommendedAction"
+      },
+      "title": "Recommended Actions",
+      "type": "array"
+    },
+    "privacy_audit": {
+      "$ref": "#/$defs/PrivacyAudit"
+    },
+    "telemetry": {
+      "$ref": "#/$defs/Telemetry"
+    },
+    "evidence_hash": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Evidence Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_id",
+    "tool",
+    "project_id",
+    "status",
+    "verdict",
+    "confidence",
+    "needs_human_review",
+    "summary",
+    "citations",
+    "privacy_audit",
+    "telemetry",
+    "evidence_hash"
+  ],
+  "title": "SiteLensResponse",
+  "type": "object"
+}
