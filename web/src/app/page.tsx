@@ -519,3 +519,134 @@ export default function SiteLensLandingPage() {
 
               {activeStage && (
                 <div className="border-t border-sl-cmd-border bg-sl-cmd text-white px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-sl-brand-bright tabular-figures">
+                    Stage {activeStage.code} invariant
+                  </span>
+                  <span className="text-sl-cmd-mute tabular-figures">{activeStage.invariant}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="overflow-x-auto border-t border-b border-sl-ink">
+              <table className="w-full text-left text-sm border-collapse">
+                <thead>
+                  <tr className="border-b border-sl-hairline-strong bg-sl-recessed text-xs font-semibold text-sl-ink">
+                    <th className="py-3 px-4">Constraint</th>
+                    <th className="py-3 px-4">Threshold or rule</th>
+                    <th className="py-3 px-4">Runtime behavior</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sl-hairline bg-sl-surface">
+                  {SPEC_RULES.map((rule) => (
+                    <tr key={rule.parameter}>
+                      <td className="py-3.5 px-4 font-semibold text-sl-ink whitespace-nowrap">
+                        {rule.parameter}
+                      </td>
+                      <td className="py-3.5 px-4 tabular-figures text-xs text-sl-brand font-bold whitespace-nowrap">
+                        {rule.value}
+                      </td>
+                      <td className="py-3.5 px-4 text-sl-secondary">{rule.behavior}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        {/* Ruled Editorial FAQ Accordion */}
+        <section id="faq" className="scroll-mt-20 border-t border-sl-hairline-strong py-20 sm:py-24">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
+            <div className="lg:col-span-4 space-y-3">
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-sl-ink">
+                Questions
+              </h2>
+              <p className="text-sm text-sl-secondary leading-relaxed max-w-[36ch]">
+                How privacy scrubbing, offline mode, and Amber MCP parity work on active sites.
+              </p>
+            </div>
+
+            <div className="lg:col-span-8 border-t border-b border-sl-hairline-strong divide-y divide-sl-hairline-strong">
+              {FAQ_ITEMS.map((item, idx) => {
+                const isOpen = openFaq === idx;
+                const panelId = `faq-panel-${idx}`;
+                return (
+                  <div key={item.q}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      onClick={() => setOpenFaq(isOpen ? null : idx)}
+                      className="w-full min-h-[56px] flex items-center justify-between gap-4 py-4 text-left group transition-colors duration-150"
+                    >
+                      <span className="text-sm sm:text-base font-semibold text-sl-ink group-hover:text-sl-brand transition-colors">
+                        {item.q}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-sl-ink group-hover:text-sl-brand shrink-0 transition-transform duration-200 ${
+                          isOpen ? "rotate-180 text-sl-brand" : ""
+                        }`}
+                        strokeWidth={1.75}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          id={panelId}
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={
+                            shouldReduceMotion
+                              ? { duration: 0 }
+                              : { duration: 0.18, ease: [0.23, 1, 0.32, 1] }
+                          }
+                          className="overflow-hidden"
+                        >
+                          <div className="pb-5 text-sm text-sl-secondary leading-relaxed max-w-[54ch]">
+                            {item.a}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-sl-cmd-border bg-sl-cmd text-sl-cmd-mute py-8 px-4 sm:px-6">
+        <div className="max-w-[1280px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2 h-2 bg-sl-brand-bright" aria-hidden="true" />
+            <span className="font-semibold text-white">SiteLens</span>
+            <span>Kaya AI Grand Challenge Track 02</span>
+          </div>
+          <div className="flex items-center gap-6">
+            <a
+              href="#workbench"
+              className="min-h-[28px] inline-flex items-center hover:text-white whitespace-nowrap transition-colors"
+            >
+              Live workbench
+            </a>
+            <a
+              href="#specification"
+              className="min-h-[28px] inline-flex items-center hover:text-white whitespace-nowrap transition-colors"
+            >
+              Workflows
+            </a>
+            <Link
+              href="/workbench"
+              className="min-h-[28px] inline-flex items-center hover:text-white whitespace-nowrap transition-colors"
+            >
+              Field cockpit
+            </Link>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
