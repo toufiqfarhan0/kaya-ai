@@ -169,3 +169,77 @@ class ImportZoneInput(BaseModel):
     sheet: str = Field(default="M-101", max_length=32)
     rev: str = Field(default="Rev 1", max_length=24)
     grid: str = Field(default="A-1", max_length=24)
+    svg_file: str = Field(default="M-401.svg", max_length=64)
+    pin_x: int = Field(default=320, ge=0, le=1200)
+    pin_y: int = Field(default=220, ge=0, le=800)
+
+
+class ImportPoLineInput(BaseModel):
+    """Purchase order line item for custom project import."""
+
+    po_id: str = Field(min_length=1, max_length=64)
+    vendor: str = Field(default="Approved Vendor", max_length=120)
+    csi_division: str = Field(default="23", max_length=24)
+    po_status: str = Field(default="OPEN", max_length=32)
+    line_number: int = Field(default=1, ge=1)
+    sku: str = Field(default="SKU-001", max_length=64)
+    asset_tag: str = Field(min_length=1, max_length=64)
+    model: str = Field(default="Model-Std", max_length=80)
+    serial: str = Field(default="SN-TBD", max_length=80)
+    description: str = Field(min_length=1, max_length=200)
+    ordered_qty: int = Field(default=1, ge=1)
+    previously_received_qty: int = Field(default=0, ge=0)
+    unit: str = Field(default="EA", max_length=16)
+    expected_zone_id: str = Field(min_length=1, max_length=64)
+    submittal_id: str | None = None
+    expected_voltage: str = Field(default="N/A", max_length=32)
+
+
+class ImportScheduleInput(BaseModel):
+    """Schedule activity record for custom project import."""
+
+    activity_id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=140)
+    zone_id: str = Field(min_length=1, max_length=64)
+    linked_tags: list[str] = Field(default_factory=list)
+    planned_finish: str = Field(default="2026-06-01", max_length=32)
+    float_days: int = 0
+    status: str = Field(default="IN_PROGRESS", max_length=32)
+
+
+class ImportWarehouseInput(BaseModel):
+    """Warehouse staging record for custom project import."""
+
+    inventory_id: str = Field(min_length=1, max_length=64)
+    asset_tag: str = Field(min_length=1, max_length=64)
+    po_id: str = Field(min_length=1, max_length=64)
+    po_line: int = Field(default=1, ge=1)
+    storage_zone_id: str = Field(min_length=1, max_length=64)
+    rack_or_bay: str = Field(default="BAY-01", max_length=48)
+    status: str = Field(default="STAGED", max_length=32)
+    target_zone_id: str = Field(min_length=1, max_length=64)
+    scheduled_activity_id: str = Field(default="ACT-001", max_length=64)
+
+
+class ImportSubmittalInput(BaseModel):
+    """Optional technical submittal specification for custom project import."""
+
+    submittal_id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=140)
+    csi_division: str = Field(default="23", max_length=24)
+    status: str = Field(default="APPROVED", max_length=32)
+    page_count: int = Field(default=1, ge=1)
+    key_specs: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProjectImportRequest(BaseModel):
+    """BYOD project bundle allowing field teams to register real POs, zones, and warehouse bins."""
+
+    project_id: str = Field(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    name: str = Field(min_length=1, max_length=120)
+    location: str = Field(default="Field Site", max_length=160)
+    zones: list[ImportZoneInput] = Field(min_length=1, max_length=500)
+    po_lines: list[ImportPoLineInput] = Field(min_length=1, max_length=500)
+    schedule: list[ImportScheduleInput] = Field(default_factory=list, max_length=500)
+    warehouse: list[ImportWarehouseInput] = Field(default_factory=list, max_length=500)
+    submittals: list[ImportSubmittalInput] = Field(default_factory=list, max_length=500)
