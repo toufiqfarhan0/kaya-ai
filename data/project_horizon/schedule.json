@@ -1,0 +1,47 @@
+[
+  {
+    "activity_id": "ACT-101",
+    "title": "Generator Yard Pad GEN-01 Concrete Cure & Set",
+    "zone_id": "YARD-PAD-01",
+    "linked_tags": ["GEN-01"],
+    "planned_finish": "2026-12-08",
+    "float_days": 3,
+    "status": "IN_PROGRESS"
+  },
+  {
+    "activity_id": "ACT-204",
+    "title": "Level 2 HVAC Ductwork & Hangers Installation",
+    "zone_id": "L2-ELEC-201",
+    "linked_tags": ["HGR-L2-SET"],
+    "planned_finish": "2026-12-12",
+    "float_days": 2,
+    "status": "AT_RISK"
+  },
+  {
+    "activity_id": "ACT-208",
+    "title": "Level 2 Panelboards Termination & Neutral Lugs",
+    "zone_id": "L2-ELEC-201",
+    "linked_tags": ["LP-2A", "LP-2B", "LUG-KIT-400A"],
+    "planned_finish": "2026-12-14",
+    "float_days": 1,
+    "status": "SCHEDULED"
+  },
+  {
+    "activity_id": "ACT-301",
+    "title": "Level 3 Plant Room Chiller CH-3A Set & Pipe",
+    "zone_id": "L3-PLANT-302",
+    "linked_tags": ["CH-3A"],
+    "planned_finish": "2026-12-10",
+    "float_days": 4,
+    "status": "IN_PROGRESS"
+  },
+  {
+    "activity_id": "ACT-401",
+    "title": "Level 4 North Penthouse Chiller CH-4B Crane Rigging",
+    "zone_id": "L4-PENTHOUSE-N",
+    "linked_tags": ["CH-4B"],
+    "planned_finish": "2026-12-11",
+    "float_days": 0,
+    "status": "CRITICAL"
+  }
+]
