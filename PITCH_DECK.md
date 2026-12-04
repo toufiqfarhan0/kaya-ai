@@ -27,3 +27,32 @@
   2. Gate delivery reconciler (`reconcile_gate_delivery`): packing slip diff catching `-2 SHORT` before BOL sign-off.
   3. Voice site-walk ledger (`process_site_walk_audio`): `[mm:ss]` schedule updates paired with ambiguity flags.
   4. Warehouse locator (`locate_material`): staging rack (`WH-RACK-B04`) plus target install zone sheets.
+  5. Idempotent human handoff (`resolve_human_handoff`): one-click disambiguation (`LP-2A` vs `LP-2B`).
+  6. Project index lookup (`list_projects`): discover active SQLite job sites.
+
+## Slide 5: Architecture beyond a wrapper
+- Privacy first: `PrivacySanitizer` blurs detected faces via OpenCV Haar cascades and scrubs PII to role IDs (`SUPT-01`, `DRIVER-ANON`, `PM-01`) before storage or VLM calls.
+- Dual extraction: local `RapidOCR` bounding-box parser plus optional `gemini-3.5-flash-lite` (`SITELENS_MODE=hybrid`) with local offline fallback.
+- Deterministic linker: `EntityLinker` queries only the project SQLite store (exact serial, tag, SKU, or 1-char fuzzy serial plus model).
+- Auditable receipt: every response emits `SiteLensResponse` JSON signed with a SHA-256 `evidence_hash`.
+
+## Slide 6: Hallucination and privacy guardrails
+- Confidence gate (`< 0.78` triggers human review):
+  - Blurry glare nameplate returns `AMBIGUOUS_HANDOFF` (`conf = 0.05`, `needs_human_review: true`).
+  - Unindexed pump `PMP-999` returns `UNMATCHED_FLAG` without inventing a PO.
+  - `"Schneider panel on Level 2"` returns `CONTAINS_AMBIGUITIES_REVIEW` (`LP-2A` vs `LP-2B` choices).
+- Track 02 privacy: zero worker tracking, synthetic role IDs throughout, and idempotent human sign-off guarded by `idempotency_key`.
+
+## Slide 7: Live product screens
+- Desktop cockpit (`assets/sitelens-desktop.png`): `WRONG_LOCATION_CRITICAL` banner, `M-301` (`FOUND HERE`) vs `M-401` (`SPECIFIED SPOT`) CAD pins, and `PO-4419 Line 3` citations.
+- Mobile view (`assets/sitelens-mobile.png`): `390px` field capture layout for superintendents and gate clerks plus the Amber MCP JSON drawer.
+
+## Slide 8: Measured rigor and cost
+- Verification covers `ruff`, `mypy --strict`, `pytest` (including live MCP `stdio` and security/privacy cases), frontend `tsc`, `eslint`, `vitest`, Next.js build, Playwright E2E, and `7/7` benchmark runs.
+- Hybrid mode (`gemini-3.5-flash-lite` + `rapidocr-en-v4`) records exact token usage and cost (`$0.10` / 1M input, `$0.40` / 1M output tokens) inside `telemetry.estimated_cost_usd`.
+- Local offline mode runs at `\$0.00` per check with no cloud dependency.
+
+## Slide 9: Round 2 and production roadmap
+- Round 2 (Dec 12–17): connect directly to Amber's live project graph and Procore or Autodesk BIM webhooks, and add smart-glasses RTSP sampling.
+- Production: roll out across Indian Tier-III data center builds for gate receiving and MEP commissioning.
+- Links: `[Insert Deployed Vercel URL]` and `[Insert GitHub Repo URL]`.
