@@ -426,3 +426,234 @@ export function FieldCapture({
                 className={`group relative flex items-center justify-between gap-3 min-h-[68px] rounded-none border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sl-brand ${
                   isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
                 } ${
+                  draggingOver === "delivery"
+                    ? "border-sl-brand bg-sl-brand-tint"
+                    : "border-sl-hairline-strong bg-sl-recessed hover:border-sl-ink"
+                }`}
+              >
+                <ReticleCorners active={draggingOver === "delivery"} />
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileSpreadsheet className="w-4 h-4 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-sl-ink">Drop or select packing slip</div>
+                    <div className="text-xs text-sl-mute">Reconciles open PO lines, 10 MB max</div>
+                  </div>
+                </div>
+                <Upload className="w-4 h-4 text-sl-mute group-hover:text-sl-brand shrink-0 transition-colors" strokeWidth={1.6} aria-hidden="true" />
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  disabled={isDisabled}
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.currentTarget.value = "";
+                    if (f) validateAndSubmitFile(f, "delivery");
+                  }}
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => void runFixtureUpload("po4422_slip_short.png", "delivery")}
+                  className="min-h-[36px] py-1 underline underline-offset-2 text-sl-secondary hover:text-sl-brand disabled:opacity-50 transition-colors"
+                >
+                  {sampleLoading ? "Uploading sample…" : "Test upload with po4422_slip_short.png"}
+                </button>
+                <a
+                  href={`${API_BASE}/api/v1/fixtures/po4422_slip_short.png`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[36px] inline-flex items-center py-1 text-xs text-sl-mute hover:text-sl-ink transition-colors whitespace-nowrap"
+                >
+                  Inspect file
+                </a>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "sitewalk" && (
+            <div className="space-y-3 min-w-0">
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDraggingOver("sitewalk");
+                }}
+                onDragLeave={() => setDraggingOver(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDraggingOver(null);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f) validateAndSubmitFile(f, "audio");
+                }}
+                className={`group relative flex items-center justify-between gap-3 min-h-[64px] rounded-none border border-dashed px-4 py-3 transition-colors duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-sl-brand ${
+                  isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                } ${
+                  draggingOver === "sitewalk"
+                    ? "border-sl-brand bg-sl-brand-tint"
+                    : "border-sl-hairline-strong bg-sl-recessed hover:border-sl-ink"
+                }`}
+              >
+                <ReticleCorners active={draggingOver === "sitewalk"} />
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileAudio className="w-4 h-4 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-sl-ink">Drop or select site-walk audio (.wav)</div>
+                    <div className="text-xs text-sl-mute">Hybrid transcription, 25 MB max</div>
+                  </div>
+                </div>
+                <Upload className="w-4 h-4 text-sl-mute group-hover:text-sl-brand shrink-0 transition-colors" strokeWidth={1.6} aria-hidden="true" />
+                <input
+                  type="file"
+                  accept="audio/wav,audio/*"
+                  disabled={isDisabled}
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.currentTarget.value = "";
+                    if (f) validateAndSubmitFile(f, "audio");
+                  }}
+                />
+              </label>
+
+              <div className="space-y-1.5">
+                <label htmlFor="walk-transcript-input" className="block text-xs font-medium text-sl-secondary">
+                  Or paste site-walk transcript
+                </label>
+                <textarea
+                  id="walk-transcript-input"
+                  name="walk_transcript"
+                  rows={3}
+                  value={walkText}
+                  onChange={(e) => setWalkText(e.target.value)}
+                  className="w-full rounded-none border border-sl-hairline-strong bg-sl-surface px-3 py-2 text-base sm:text-xs text-sl-ink leading-relaxed outline-none transition-colors duration-150 focus:border-sl-ink"
+                />
+              </div>
+
+              <Button
+                variant="brand"
+                disabled={isDisabled || !walkText.trim()}
+                onClick={() => onSubmitTranscript(walkText)}
+                className="w-full"
+              >
+                Extract cited actions
+              </Button>
+            </div>
+          )}
+
+          {activeTab === "warehouse" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!isDisabled && materialQuery.trim()) {
+                  onLocateMaterial(materialQuery);
+                }
+              }}
+              className="space-y-3 min-w-0"
+            >
+              <div className="space-y-1.5">
+                <label htmlFor="locate-query-input" className="block text-xs font-medium text-sl-secondary">
+                  Asset tag, PO number, or serial
+                </label>
+                <Input
+                  id="locate-query-input"
+                  name="locate_query"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={materialQuery}
+                  onChange={(e) => setMaterialQuery(e.target.value)}
+                  placeholder="SWB-M1, CH-4B, LUG-KIT-400A…"
+                />
+              </div>
+              {suggestedTags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {suggestedTags.slice(0, 4).map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={() => {
+                        setMaterialQuery(tag);
+                        onLocateMaterial(tag);
+                      }}
+                      className="min-h-[36px] px-2.5 py-1 rounded-none border border-sl-hairline-strong bg-sl-recessed hover:border-sl-ink font-semibold text-xs text-sl-ink tabular-figures transition-colors"
+                    >
+                      {tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <Button
+                type="submit"
+                variant="brand"
+                disabled={isDisabled || !materialQuery.trim()}
+                className="w-full"
+              >
+                Find staging rack
+              </Button>
+            </form>
+          )}
+        </div>
+
+        {sampleErr && (
+          <p role="alert" className="text-xs text-sl-brand font-semibold">
+            {sampleErr}
+          </p>
+        )}
+
+        {preview && (
+          <div className="flex items-center justify-between gap-2.5 rounded-none border border-sl-hairline-strong bg-sl-recessed p-2.5 text-xs">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {preview.url ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={preview.url}
+                    alt={`Preview of ${preview.name}`}
+                    width={48}
+                    height={48}
+                    className="h-12 w-12 shrink-0 rounded-none border border-sl-hairline-strong object-cover bg-sl-surface"
+                  />
+                </>
+              ) : (
+                <span className="h-12 w-12 shrink-0 rounded-none border border-sl-hairline-strong bg-sl-surface flex items-center justify-center">
+                  <FileAudio className="w-5 h-5 text-sl-brand" strokeWidth={1.6} aria-hidden="true" />
+                </span>
+              )}
+              <div className="min-w-0 space-y-1">
+                <div className="text-xs font-semibold text-sl-ink truncate">
+                  {preview.name}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-sl-mute tabular-figures">
+                  <span className="text-xs">{preview.sizeKb} KB</span>
+                  <span
+                    className={`inline-flex items-center rounded-none px-2 py-0.5 text-xs font-semibold border ${
+                      busy
+                        ? "border-sl-brand bg-sl-brand-tint text-sl-brand"
+                        : hasResult
+                          ? "border-sl-ink bg-sl-surface text-sl-ink"
+                          : "border-sl-hairline-strong bg-sl-surface text-sl-mute"
+                    }`}
+                  >
+                    {busy ? "verifying…" : hasResult ? "sanitized" : "selected"}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreview(null)}
+              aria-label="Clear uploaded file preview"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-none border border-transparent text-sl-mute hover:text-sl-ink hover:border-sl-hairline-strong hover:bg-sl-surface transition-colors"
+            >
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
