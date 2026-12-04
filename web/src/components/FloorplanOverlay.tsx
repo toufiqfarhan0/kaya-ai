@@ -342,3 +342,166 @@ export function FloorplanOverlay({ result }: Props) {
                     height={450}
                     onError={() => setInspectImgFailed(true)}
                     className="w-full h-full object-contain block"
+                  />
+                </>
+              )}
+              <DraftedReticle coords={expandedSheet.coords} tone={expandedSheet.tone} />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-sl-secondary tabular-figures">
+            <span>
+              Zone: <strong className="font-semibold text-sl-ink">{expandedSheet.zoneId}</strong>
+            </span>
+            <span>
+              Grid <strong className="font-semibold text-sl-ink">{expandedSheet.coords.grid}</strong> / Sheet{" "}
+              <strong className="font-semibold text-sl-ink">{expandedSheet.coords.sheet}</strong> / XY ({Math.round(expandedSheet.coords.x)}, {Math.round(expandedSheet.coords.y)})
+            </span>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+
+  if (obsCoords && expCoords && isWrongFloor) {
+    return (
+      <section aria-label="Blueprint floor comparison" className="p-4 sm:p-5 space-y-3.5 min-w-0 bg-sl-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <h2 className="text-sm font-bold text-sl-ink text-balance">
+              Spatial Mismatch {"\u2014"} Hold Rigging Before Bolting
+            </h2>
+          </div>
+
+          {/* Side-by-side Comparison Connector */}
+          <div className="inline-flex flex-wrap items-center gap-1.5 border border-sl-hairline-strong bg-sl-recessed px-2.5 py-1 text-xs tabular-figures shrink-0">
+            <span className="text-sl-brand font-semibold">
+              {observedZone} ({obsCoords.sheet})
+            </span>
+            <ArrowRight className="w-3 h-3 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="font-semibold text-sl-ink">
+              {expectedZone} ({expCoords.sheet})
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 items-stretch">
+          <SheetPinCard
+            key={`obs-${observedZone}-${obsCoords.svg_file}`}
+            label="Observed on Site"
+            zoneId={observedZone}
+            coords={obsCoords}
+            tone="danger"
+            onInspect={openInspection}
+          />
+          <SheetPinCard
+            key={`exp-${expectedZone}-${expCoords.svg_file}`}
+            label="Specified on Drawing"
+            zoneId={expectedZone}
+            coords={expCoords}
+            tone="target"
+            onInspect={openInspection}
+          />
+        </div>
+
+        {locationRisk && (
+          <div className="border-t border-b border-sl-brand/30 bg-sl-brand-tint px-3.5 py-2.5 text-xs text-sl-secondary flex flex-wrap items-baseline justify-between gap-2">
+            <span>
+              <strong className="font-semibold text-sl-ink">Rework prevented:</strong> {locationRisk}
+            </span>
+            <span className="text-xs tabular-figures text-sl-mute">
+              {String(entity.asset_tag ?? "")} / {String(entity.po_id ?? "")}
+            </span>
+          </div>
+        )}
+
+        {inspectDialog}
+      </section>
+    );
+  }
+
+  if (
+    result.tool === "locate_material" &&
+    storageCoords &&
+    targetCoords &&
+    String(entity.storage_zone_id ?? "") !== String(entity.target_zone_id ?? "")
+  ) {
+    const stageZone = String(entity.storage_zone_id ?? "");
+    const tgtZone = String(entity.target_zone_id ?? "");
+    return (
+      <section aria-label="Blueprint zone confirmation" className="p-4 sm:p-5 space-y-3 min-w-0 bg-sl-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-sl-ink shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <h2 className="text-sm font-bold text-sl-ink">
+              Staging Rack & Install Zone Verified
+            </h2>
+          </div>
+          {entity.rack_or_bay ? (
+            <span className="border border-sl-ink bg-sl-recessed px-2 py-0.5 tabular-figures text-xs text-sl-ink font-semibold">
+              Rack {String(entity.rack_or_bay)}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 items-stretch">
+          <SheetPinCard
+            key={`stage-${stageZone}-${storageCoords.svg_file}`}
+            label="Staged Location"
+            zoneId={stageZone}
+            coords={storageCoords}
+            tone="safe"
+            onInspect={openInspection}
+          />
+          <SheetPinCard
+            key={`target-${tgtZone}-${targetCoords.svg_file}`}
+            label="Target Install Zone"
+            zoneId={tgtZone}
+            coords={targetCoords}
+            tone="target"
+            onInspect={openInspection}
+          />
+        </div>
+
+        {inspectDialog}
+      </section>
+    );
+  }
+
+  const singleCoords = expCoords || obsCoords || storageCoords || targetCoords;
+  const singleZone = expectedZone || observedZone || String(entity.storage_zone_id ?? "");
+
+  if (!singleCoords) return null;
+
+  return (
+    <section aria-label="Blueprint zone confirmation" className="p-4 sm:p-5 space-y-3 min-w-0 bg-sl-surface">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <CheckCircle2 className="w-4 h-4 text-sl-ink shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          <h2 className="text-sm font-bold text-sl-ink">
+            {result.tool === "locate_material"
+              ? "Staging Rack & Install Zone Verified"
+              : "Drawing Placement Verified"}
+          </h2>
+        </div>
+        {entity.rack_or_bay ? (
+          <span className="border border-sl-ink bg-sl-recessed px-2 py-0.5 tabular-figures text-xs text-sl-ink font-semibold">
+            Rack {String(entity.rack_or_bay)}
+          </span>
+        ) : null}
+      </div>
+
+      <SheetPinCard
+        key={`single-${singleZone}-${singleCoords.svg_file}`}
+        label={result.tool === "locate_material" ? "Staged Location" : "Verified Install Zone"}
+        zoneId={singleZone}
+        coords={singleCoords}
+        tone="safe"
+        onInspect={openInspection}
+      />
+
+      {inspectDialog}
+    </section>
+  );
+}
