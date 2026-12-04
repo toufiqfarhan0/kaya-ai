@@ -83,3 +83,89 @@ class PrivacyAudit(BaseModel):
         default=0,
         description="Reserved counter; equipment nameplates remain sharp for OCR accuracy.",
     )
+    pii_redacted: bool = True
+    person_tracking_disabled: bool = True
+    synthetic_actor_id: str | None = None
+
+
+class Telemetry(BaseModel):
+    """Per-run model, token, cost, and latency accounting."""
+
+    models_used: list[str] = Field(min_length=1)
+    input_tokens: int = Field(ge=0, default=0)
+    output_tokens: int = Field(ge=0, default=0)
+    estimated_cost_usd: float = Field(ge=0.0, default=0.0)
+    latency_ms: int = Field(ge=0)
+    mode: Literal["local", "hybrid"] = "local"
+
+
+class SiteLensResponse(BaseModel):
+    """Canonical structured JSON envelope shared across SiteLens MCP tools and REST endpoints."""
+
+    request_id: str = Field(min_length=1)
+    tool: str = Field(min_length=1)
+    project_id: str = Field(min_length=1)
+    status: ToolStatus
+    verdict: VerdictType
+    confidence: float = Field(ge=0.0, le=1.0)
+    needs_human_review: bool
+    handoff_id: str | None = None
+    handoff_reason: str | None = None
+    candidates: list[CandidateOption] = Field(default_factory=list)
+    summary: str = Field(min_length=1)
+    matched_entities: list[dict[str, Any]] = Field(default_factory=list)
+    discrepancies: list[Discrepancy] = Field(default_factory=list)
+    citations: list[Citation] = Field(min_length=1)
+    recommended_actions: list[RecommendedAction] = Field(default_factory=list)
+    privacy_audit: PrivacyAudit
+    telemetry: Telemetry
+    evidence_hash: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+
+
+class VerifyEquipmentRequest(BaseModel):
+    """JSON body for equipment verification."""
+
+    project_id: str = Field(default="PROJ-HORIZON-DC1", min_length=1, max_length=64)
+    image_path_or_b64: str = Field(min_length=1, max_length=14_500_000)
+    observed_zone_hint: str | None = Field(default=None, max_length=160)
+    qr_text: str | None = Field(default=None, max_length=160)
+
+
+class ReconcileDeliveryRequest(BaseModel):
+    """JSON body for gate packing slip reconciliation."""
+
+    project_id: str = Field(default="PROJ-HORIZON-DC1", min_length=1, max_length=64)
+    slip_image_path_or_b64: str = Field(min_length=1, max_length=14_500_000)
+    pallet_image_path_or_b64: str | None = Field(default=None, max_length=14_500_000)
+    po_number_hint: str | None = Field(default=None, max_length=160)
+    driver_id: str = Field(default="DRIVER-ANON", max_length=120)
+
+
+class SiteWalkAudioRequest(BaseModel):
+    """JSON body for synthetic site-walk audio processing."""
+
+    project_id: str = Field(default="PROJ-HORIZON-DC1", min_length=1, max_length=64)
+    audio_path_or_b64: str = Field(min_length=1, max_length=35_000_000)
+    speaker_role: str = Field(default="SUPT-01", max_length=120)
+
+
+class ResolveHandoffRequest(BaseModel):
+    """JSON body for closing an ambiguous human handoff idempotently."""
+
+    handoff_id: str = Field(min_length=1, max_length=64)
+    selected_entity_id: str = Field(min_length=1, max_length=120)
+    decision: Literal["APPROVE_MATCH", "REJECT_FLAG", "CONFIRM_LOCATION", "CONFIRM_ACTION"]
+    reviewer_role: str = Field(default="PM-01", max_length=120)
+    idempotency_key: str = Field(min_length=1, max_length=120)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class ImportZoneInput(BaseModel):
+    """Zone definition for custom project import."""
+
+    zone_id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=120)
+    level: str = Field(default="Level 1", max_length=40)
+    sheet: str = Field(default="M-101", max_length=32)
+    rev: str = Field(default="Rev 1", max_length=24)
+    grid: str = Field(default="A-1", max_length=24)
