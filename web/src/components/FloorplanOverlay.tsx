@@ -165,3 +165,180 @@ function SheetPinCard({
           <div className="flex items-center gap-2 min-w-0">
             <span
               aria-hidden="true"
+              className={`w-2 h-2 rounded-none shrink-0 ${styles.dot}`}
+            />
+            <span className="font-semibold text-sl-ink truncate">{label}</span>
+            <span className="bg-sl-surface border border-sl-hairline-strong px-1.5 py-0.5 text-xs font-semibold text-sl-ink tabular-figures shrink-0">
+              {coords.sheet}
+            </span>
+          </div>
+          <div
+            className="text-xs tabular-figures text-sl-secondary truncate"
+            title={`${zoneId} / Grid ${coords.grid} / (${Math.round(coords.x)}, ${Math.round(coords.y)})`}
+          >
+            {zoneId} / Grid {coords.grid} ({Math.round(coords.x)}, {Math.round(coords.y)})
+          </div>
+        </div>
+        <HintTooltip label={`Inspect full Sheet ${coords.sheet} at Grid ${coords.grid}`}>
+          <button
+            type="button"
+            onClick={() => onInspect({ label, zoneId, coords, tone })}
+            aria-label={`Inspect ${coords.sheet} full drawing`}
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-2.5 py-1 rounded-none border border-sl-hairline-strong bg-sl-surface text-xs font-semibold text-sl-ink hover:bg-sl-ink hover:text-white transition-colors duration-150 whitespace-nowrap shrink-0"
+          >
+            <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+            <span className="hidden sm:inline">Sheet</span>
+          </button>
+        </HintTooltip>
+      </div>
+
+      <div className="relative flex-1 w-full aspect-[16/9] sl-blueprint-plate">
+        {/* CAD Viewport Corner Ticks */}
+        <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 w-2.5 h-2.5 border-t border-l border-sl-ink/30" />
+        <span aria-hidden="true" className="pointer-events-none absolute top-2 right-2 w-2.5 h-2.5 border-t border-r border-sl-ink/30" />
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 w-2.5 h-2.5 border-b border-l border-sl-ink/30" />
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-2 w-2.5 h-2.5 border-b border-r border-sl-ink/30" />
+
+        {imgFailed ? (
+          <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center text-xs text-sl-secondary">
+            <span>Sheet {coords.sheet} unavailable</span>
+            <span className="text-sl-mute tabular-figures mt-1">
+              {zoneId} Grid {coords.grid}
+            </span>
+          </div>
+        ) : (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={`${API_BASE}/api/v1/floorplans/${filename}`}
+              alt={`Architectural sheet ${coords.sheet} for ${zoneId} ${styles.tagText} at Grid ${coords.grid}`}
+              width={800}
+              height={450}
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-contain block"
+            />
+          </>
+        )}
+        <DraftedReticle coords={coords} tone={tone} />
+      </div>
+    </div>
+  );
+}
+
+export function FloorplanOverlay({ result }: Props) {
+  const [expandedSheet, setExpandedSheet] = useState<SheetInspection | null>(null);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [inspectImgFailed, setInspectImgFailed] = useState(false);
+
+  if (result.tool !== "verify_site_equipment" && result.tool !== "locate_material") {
+    return null;
+  }
+
+  const entity = result.matched_entities[0];
+  if (!entity) return null;
+
+  const observedZone = String(entity.observed_zone ?? entity.storage_zone_id ?? "");
+  const expectedZone = String(entity.expected_zone ?? entity.target_zone_id ?? "");
+  const obsCoords = asCoords(entity.observed_coords);
+  const expCoords = asCoords(entity.expected_coords);
+  const storageCoords = asCoords(entity.storage_coords);
+  const targetCoords = asCoords(entity.target_coords);
+
+  const isWrongFloor = result.verdict === "WRONG_LOCATION_CRITICAL";
+  const locationRisk = result.discrepancies.find((d) => d.estimated_rework_risk)?.estimated_rework_risk;
+
+  function openInspection(item: SheetInspection) {
+    setZoomScale(1);
+    setInspectImgFailed(false);
+    setExpandedSheet(item);
+  }
+
+  const inspectDialog = (
+    <Dialog
+      open={Boolean(expandedSheet)}
+      onClose={() => {
+        setExpandedSheet(null);
+        setZoomScale(1);
+        setInspectImgFailed(false);
+      }}
+      title={
+        expandedSheet
+          ? `${expandedSheet.label} — Sheet ${expandedSheet.coords.sheet}`
+          : "Architectural Sheet"
+      }
+      subtitle={
+        expandedSheet
+          ? `${expandedSheet.zoneId} / Grid ${expandedSheet.coords.grid} / (${Math.round(expandedSheet.coords.x)}, ${Math.round(expandedSheet.coords.y)})`
+          : undefined
+      }
+      className="max-w-4xl"
+    >
+      {expandedSheet && (
+        <div className="space-y-3">
+          {/* Interactive CAD Zoom Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border border-sl-hairline-strong bg-sl-recessed px-3 py-2">
+            <div className="flex items-center gap-2 text-xs text-sl-secondary tabular-figures">
+              <Crosshair className="w-3.5 h-3.5 text-sl-ink shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              <span>
+                Sheet <strong className="text-sl-ink">{expandedSheet.coords.sheet}</strong> / Grid{" "}
+                <strong className="text-sl-ink">{expandedSheet.coords.grid}</strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Zoom out drawing"
+                disabled={zoomScale <= 1}
+                onClick={() => setZoomScale((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-sl-hairline-strong bg-sl-surface text-sl-ink hover:bg-sl-ink hover:text-white disabled:opacity-40 transition-colors"
+              >
+                <ZoomOut className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+              </button>
+              <span className="min-w-[48px] text-center text-xs font-semibold text-sl-ink tabular-figures">
+                {Math.round(zoomScale * 100)}%
+              </span>
+              <button
+                type="button"
+                aria-label="Zoom in drawing"
+                disabled={zoomScale >= 2.5}
+                onClick={() => setZoomScale((z) => Math.min(2.5, Number((z + 0.5).toFixed(1))))}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-none border border-sl-hairline-strong bg-sl-surface text-sl-ink hover:bg-sl-ink hover:text-white disabled:opacity-40 transition-colors"
+              >
+                <ZoomIn className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
+              </button>
+              {zoomScale > 1 && (
+                <button
+                  type="button"
+                  aria-label="Reset zoom"
+                  onClick={() => setZoomScale(1)}
+                  className="inline-flex h-9 items-center gap-1 px-2.5 rounded-none border border-sl-hairline-strong bg-sl-surface text-xs text-sl-secondary hover:text-sl-ink hover:border-sl-ink whitespace-nowrap transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="max-h-[58vh] overflow-auto border border-sl-hairline-strong sl-blueprint-plate">
+            <div
+              style={{ width: `${zoomScale * 100}%` }}
+              className="relative aspect-[16/9]"
+            >
+              {inspectImgFailed ? (
+                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-xs text-sl-secondary">
+                  <span>Full Sheet {expandedSheet.coords.sheet} unavailable</span>
+                  <span className="text-sl-mute tabular-figures mt-1">
+                    {expandedSheet.zoneId} Grid {expandedSheet.coords.grid}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`${API_BASE}/api/v1/floorplans/${expandedSheet.coords.svg_file.split("/").pop() ?? "M-401.svg"}`}
+                    alt={`Full architectural sheet ${expandedSheet.coords.sheet} at Grid ${expandedSheet.coords.grid}`}
+                    width={800}
+                    height={450}
+                    onError={() => setInspectImgFailed(true)}
+                    className="w-full h-full object-contain block"
