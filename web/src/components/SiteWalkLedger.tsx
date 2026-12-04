@@ -89,3 +89,94 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
                   <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2.5">
                     {Boolean(item.timestamp) && (
                       <span className="tabular-figures text-xs font-medium px-2 py-0.5 rounded-none bg-sl-recessed border border-sl-hairline-strong text-sl-secondary shrink-0">
+                        {String(item.timestamp ?? "")}
+                      </span>
+                    )}
+                    <span className="font-medium text-sl-ink break-words">
+                      {String(item.title ?? item.asset_tag ?? item.activity_id ?? "")}
+                    </span>
+                  </div>
+
+                  {hasDelta && (
+                    <span
+                      className={`tabular-figures text-xs font-semibold px-2 py-0.5 rounded-none border shrink-0 ${
+                        isSlip
+                          ? "bg-sl-brand-tint text-sl-brand border-sl-brand"
+                          : "bg-sl-recessed text-sl-ink border-sl-ink"
+                      }`}
+                    >
+                      {isSlip
+                        ? `+${String(item.delta_days)}d slip`
+                        : `${String(item.delta_days)}d ahead`}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+
+      {showHandoff && result.handoff_id && (
+        <div className="rounded-none border border-sl-ink bg-sl-recessed p-4 space-y-3 min-w-0">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <HelpCircle className="w-4 h-4 text-sl-brand shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-sl-ink">
+                Human Confirmation Required
+              </h2>
+              <p className="text-xs text-sl-secondary mt-0.5 leading-relaxed">
+                {result.handoff_reason}
+              </p>
+            </div>
+          </div>
+
+          {result.candidates.length > 0 ? (
+            <div className="space-y-2 min-w-0">
+              {result.candidates.map((cand) => {
+                const actionKey = `${result.handoff_id}:${cand.entity_id}`;
+                const isThisBusy = resolvingKey === actionKey;
+                return (
+                  <Button
+                    key={cand.entity_id}
+                    variant="outline"
+                    disabled={busy || Boolean(resolvingKey)}
+                    onClick={() => onResolveHandoff(result.handoff_id!, cand.entity_id, "CONFIRM_ACTION")}
+                    className="flex items-center justify-between gap-3 w-full min-h-[54px] h-auto text-left rounded-none border-sl-hairline-strong bg-sl-surface hover:border-sl-brand hover:bg-sl-surface px-3.5 py-2.5 whitespace-normal"
+                  >
+                    <span className="block min-w-0">
+                      <span className="block text-sm font-semibold text-sl-ink break-words">
+                        {cand.label}
+                      </span>
+                      <span className="block tabular-figures text-xs text-sl-mute mt-0.5">
+                        ID {cand.entity_id} / Zone {cand.zone_id ?? "Unspecified"}
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none bg-sl-cmd text-white text-xs font-semibold shrink-0 whitespace-nowrap">
+                      <Check className="w-3.5 h-3.5 text-sl-brand-bright" strokeWidth={2} aria-hidden="true" />
+                      {isThisBusy ? "Saving…" : "Confirm"}
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-none border border-sl-hairline-strong bg-sl-surface p-3 text-xs text-sl-secondary">
+              <span>Retake a clear capture or close this unverified review with an audit note.</span>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || Boolean(resolvingKey)}
+                onClick={() => onResolveHandoff(result.handoff_id!, result.handoff_id!, "REJECT_FLAG")}
+              >
+                {resolvingKey === `${result.handoff_id}:${result.handoff_id}`
+                  ? "Closing…"
+                  : "Acknowledge & close review"}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
