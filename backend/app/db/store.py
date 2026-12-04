@@ -309,3 +309,145 @@ class SiteLensStore:
                     """
                     INSERT OR REPLACE INTO schedule_activities (
                         activity_id, project_id, title, zone_id, linked_tags_json,
+                        planned_finish, float_days, status
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        act["activity_id"],
+                        project_id,
+                        act["title"],
+                        act["zone_id"],
+                        json.dumps(act.get("linked_tags", [])),
+                        act["planned_finish"],
+                        int(act["float_days"]),
+                        act["status"],
+                    ),
+                )
+
+            for inv in warehouse:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO warehouse_inventory (
+                        inventory_id, project_id, asset_tag, po_id, po_line,
+                        storage_zone_id, rack_or_bay, status, target_zone_id, scheduled_activity_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        inv["inventory_id"],
+                        project_id,
+                        inv["asset_tag"],
+                        inv["po_id"],
+                        int(inv["po_line"]),
+                        inv["storage_zone_id"],
+                        inv["rack_or_bay"],
+                        inv["status"],
+                        inv["target_zone_id"],
+                        inv["scheduled_activity_id"],
+                    ),
+                )
+
+        return {
+            "project_id": project_id,
+            "name": bundle["name"],
+            "location": bundle.get("location", "Field Site"),
+            "zone_count": len(zones),
+            "po_line_count": len(po_lines),
+            "open_handoff_count": len(self.list_open_handoffs(project_id)),
+        }
+
+    def get_zones(self, project_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM drawing_zones WHERE project_id = ?", (project_id,)).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_zone(self, project_id: str, zone_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM drawing_zones WHERE project_id = ? AND zone_id = ?",
+                (project_id, zone_id),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_po_lines(self, project_id: str, po_id: str | None = None) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            if po_id:
+                rows = conn.execute(
+                    "SELECT * FROM po_lines WHERE project_id = ? AND po_id = ? ORDER BY line_number",
+                    (project_id, po_id),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM po_lines WHERE project_id = ? ORDER BY po_id, line_number",
+                    (project_id,),
+                ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_submittal(self, project_id: str, submittal_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM submittals WHERE project_id = ? AND submittal_id = ?",
+                (project_id, submittal_id),
+            ).fetchone()
+            if not row:
+                return None
+            data = dict(row)
+            data["key_specs"] = json.loads(data["key_specs_json"])
+            return data
+
+    def get_schedule_activities(self, project_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM schedule_activities WHERE project_id = ?", (project_id,)).fetchall()
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                item = dict(r)
+                item["linked_tags"] = json.loads(item["linked_tags_json"])
+                out.append(item)
+            return out
+
+    def get_warehouse_items(self, project_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM warehouse_inventory WHERE project_id = ?", (project_id,)).fetchall()
+            return [dict(r) for r in rows]
+
+    def create_handoff(
+        self,
+        handoff_id: str,
+        project_id: str,
+        tool: str,
+        reason: str,
+        candidates: list[dict[str, Any]],
+    ) -> None:
+        now = datetime.now(UTC).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO handoffs (
+                    handoff_id, project_id, tool, reason, status,
+                    candidates_json, created_at
+                ) VALUES (?, ?, ?, ?, 'OPEN', ?, ?)
+                """,
+                (handoff_id, project_id, tool, reason, json.dumps(candidates), now),
+            )
+
+    def get_handoff(self, handoff_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM handoffs WHERE handoff_id = ?", (handoff_id,)).fetchone()
+            if not row:
+                return None
+            data = dict(row)
+            data["candidates"] = json.loads(data["candidates_json"])
+            return data
+
+    def list_open_handoffs(self, project_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM handoffs WHERE project_id = ? AND status = 'OPEN' ORDER BY created_at DESC",
+                (project_id,),
+            ).fetchall()
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                d = dict(r)
+                d["candidates"] = json.loads(d["candidates_json"])
+                out.append(d)
+            return out
+
