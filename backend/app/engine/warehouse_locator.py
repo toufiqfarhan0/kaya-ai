@@ -110,3 +110,134 @@ def locate_warehouse_material(
             request_id,
             project_id,
             "locate_material",
+            resp.verdict,
+            resp.confidence,
+            resp.needs_human_review,
+            resp.evidence_hash,
+            resp.model_dump_json(),
+        )
+        return resp
+
+    exact_tag_matches = [m for m in matches if str(m["asset_tag"]).upper() == q]
+    if exact_tag_matches:
+        matches = exact_tag_matches
+    elif len(matches) > 1:
+        handoff_id = f"ho_{uuid.uuid4().hex[:10]}"
+        candidates = [
+            CandidateOption(
+                entity_id=f"{m['po_id']}:{m['po_line']}",
+                entity_type="warehouse_item",
+                label=f"{m['asset_tag']} at {m['rack_or_bay']} ({m['po_id']} L{m['po_line']})",
+                score=round(1.0 / len(matches), 2),
+                zone_id=str(m["storage_zone_id"]),
+                po_id=str(m["po_id"]),
+            )
+            for m in matches[:5]
+        ]
+        store.create_handoff(
+            handoff_id=handoff_id,
+            project_id=project_id,
+            tool="locate_material",
+            reason=f"Query '{safe_query}' matched {len(matches)} staged inventory items.",
+            candidates=[c.model_dump() for c in candidates],
+        )
+        resp = SiteLensResponse(
+            request_id=request_id,
+            tool="locate_material",
+            project_id=project_id,
+            status="NEEDS_HUMAN_REVIEW",
+            verdict="AMBIGUOUS_HANDOFF",
+            confidence=0.55,
+            needs_human_review=True,
+            handoff_id=handoff_id,
+            handoff_reason=f"Multiple staged records match '{safe_query}'; confirm exact tag.",
+            candidates=candidates,
+            summary=f"Query '{safe_query}' matched {len(matches)} staged items; select one before dispatch.",
+            matched_entities=matches,
+            citations=[
+                Citation(
+                    source_type="warehouse",
+                    doc_id=str(m["inventory_id"]),
+                    ref=f"{m['asset_tag']} at {m['rack_or_bay']} ({m['po_id']})",
+                )
+                for m in matches[:4]
+            ],
+            recommended_actions=[
+                RecommendedAction(
+                    action="HUMAN_DISAMBIGUATION_REQUIRED",
+                    target=handoff_id,
+                    requires_approval=True,
+                    detail="Select the exact inventory item to dispatch.",
+                )
+            ],
+            privacy_audit=privacy,
+            telemetry=telemetry,
+            evidence_hash=compute_evidence_hash({"request_id": request_id, "query": safe_query, "count": len(matches)}),
+        )
+        store.append_audit(
+            request_id,
+            project_id,
+            "locate_material",
+            resp.verdict,
+            resp.confidence,
+            resp.needs_human_review,
+            resp.evidence_hash,
+            resp.model_dump_json(),
+        )
+        return resp
+
+    first = matches[0]
+    storage_zone = store.get_zone(project_id, str(first["storage_zone_id"]))
+    target_zone = store.get_zone(project_id, str(first["target_zone_id"]))
+    cites = [
+        Citation(
+            source_type="warehouse",
+            doc_id=str(first["inventory_id"]),
+            ref=f"{first['asset_tag']} at {first['rack_or_bay']} ({first['status']})",
+        ),
+        Citation(
+            source_type="purchase_order",
+            doc_id=str(first["po_id"]),
+            ref=f"Line {first['po_line']} -> target {first['target_zone_id']}",
+        ),
+        Citation(
+            source_type="schedule",
+            doc_id=str(first["scheduled_activity_id"]),
+            ref=f"Required for {first['scheduled_activity_id']}",
+        ),
+    ]
+    if storage_zone:
+        cites.append(
+            Citation(
+                source_type="drawing",
+                doc_id=str(storage_zone["sheet"]),
+                ref=f"Current staging {storage_zone['zone_id']} Grid {storage_zone['grid']}",
+                url_or_path=str(storage_zone["svg_file"]),
+            )
+        )
+    if target_zone and (not storage_zone or target_zone["zone_id"] != storage_zone["zone_id"]):
+        cites.append(
+            Citation(
+                source_type="drawing",
+                doc_id=str(target_zone["sheet"]),
+                ref=f"Target install {target_zone['zone_id']} Grid {target_zone['grid']}",
+                url_or_path=str(target_zone["svg_file"]),
+            )
+        )
+
+    enriched_first = dict(first)
+    if storage_zone:
+        s_svg = str(storage_zone["svg_file"])
+        enriched_first["storage_coords"] = {
+            "zone_id": storage_zone["zone_id"],
+            "sheet": storage_zone["sheet"],
+            "grid": storage_zone["grid"],
+            "svg_file": s_svg if s_svg.startswith("floorplans/") else f"floorplans/{s_svg}",
+            "x": storage_zone["pin_x"],
+            "y": storage_zone["pin_y"],
+        }
+    if target_zone:
+        t_svg = str(target_zone["svg_file"])
+        enriched_first["target_coords"] = {
+            "zone_id": target_zone["zone_id"],
+            "sheet": target_zone["sheet"],
