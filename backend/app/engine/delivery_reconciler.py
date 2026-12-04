@@ -313,3 +313,173 @@ def reconcile_delivery(
                 "po_id": resolved_po_id,
                 "po_line": matched_row["line_number"],
                 "asset_tag": matched_row["asset_tag"],
+                "sku": matched_row["sku"],
+                "ordered_qty": matched_row["ordered_qty"],
+                "previously_received_qty": matched_row["previously_received_qty"],
+                "remaining_open_qty": remaining,
+                "delivered_qty": total_delivered,
+                "variance": variance,
+                "line_status": l_status,
+            }
+        )
+        if l_status == "SHORT":
+            has_short = True
+            target_zone_ref = str(matched_row.get("expected_zone_id") or "target installation zone")
+            discrepancies.append(
+                Discrepancy(
+                    code="SHORT_SHIPMENT",
+                    severity="CRITICAL",
+                    observed=f"{matched_row['asset_tag']}: {total_delivered} {matched_row['unit']}",
+                    expected=(
+                        f"{remaining} {matched_row['unit']} open on {resolved_po_id} L{matched_row['line_number']}"
+                    ),
+                    estimated_rework_risk=f"Holds installation work in {target_zone_ref}",
+                )
+            )
+        elif l_status == "OVER":
+            has_over = True
+            discrepancies.append(
+                Discrepancy(
+                    code="OVER_SHIPMENT",
+                    severity="MEDIUM",
+                    observed=f"{matched_row['asset_tag']}: {total_delivered}",
+                    expected=f"{remaining} open on {resolved_po_id} L{matched_row['line_number']}",
+                    estimated_rework_risk="Over-billed or duplicate gate quantity delivered",
+                )
+            )
+
+    # Catch PO lines omitted entirely from slip
+    seen_tags = {d["asset_tag"] for d in line_diffs}
+    for row in po_lines:
+        if row["asset_tag"] not in seen_tags:
+            remaining, variance, _ = reconcile_line_quantities(
+                int(row["ordered_qty"]), int(row["previously_received_qty"]), 0
+            )
+            if remaining > 0:
+                has_short = True
+                discrepancies.append(
+                    Discrepancy(
+                        code="MISSING_LINE_ON_SLIP",
+                        severity="HIGH",
+                        observed=f"{row['asset_tag']}: 0 delivered",
+                        expected=f"{remaining} {row['unit']} open on {resolved_po_id} L{row['line_number']}",
+                    )
+                )
+                line_diffs.append(
+                    {
+                        "entity_type": "delivery_line",
+                        "po_id": resolved_po_id,
+                        "po_line": row["line_number"],
+                        "asset_tag": row["asset_tag"],
+                        "sku": row["sku"],
+                        "ordered_qty": row["ordered_qty"],
+                        "previously_received_qty": row["previously_received_qty"],
+                        "remaining_open_qty": remaining,
+                        "delivered_qty": 0,
+                        "variance": variance,
+                        "line_status": "MISSING",
+                    }
+                )
+
+    cites.extend(ocr_cites)
+
+    actions: list[RecommendedAction] = []
+    if has_wrong_item:
+        verdict = "WRONG_ITEM_HOLD"
+        status = "ACTION_REQUIRED"
+        summary = f"Gate hold on {resolved_po_id}: unexpected item found on packing slip."
+        actions.append(
+            RecommendedAction(
+                action="HOLD_BOL_AND_FILE_OSD",
+                target=resolved_po_id,
+                requires_approval=True,
+                detail="Do not sign BOL; verify unexpected SKU with vendor.",
+            )
+        )
+    elif has_short:
+        verdict = "SHORT_SHIPMENT_HOLD"
+        status = "ACTION_REQUIRED"
+        short_items = [d.observed for d in discrepancies if d.code in {"SHORT_SHIPMENT", "MISSING_LINE_ON_SLIP"}]
+        summary = (
+            f"HOLD BOL sign-off on {resolved_po_id}: short shipment detected "
+            f"({'; '.join(short_items)}). OS&D claim drafted."
+        )
+        actions.extend(
+            [
+                RecommendedAction(
+                    action="HOLD_GATE_BOL_SIGNOFF",
+                    target=receiving_zone,
+                    requires_approval=False,
+                    detail="Note exact short count on carrier receipt before driver departure.",
+                ),
+                RecommendedAction(
+                    action="SUBMIT_OSD_CLAIM_TO_VENDOR",
+                    target=resolved_po_id,
+                    requires_approval=True,
+                    detail="Send Over/Short/Damaged claim for missing quantities.",
+                ),
+            ]
+        )
+    elif has_over:
+        verdict = "WRONG_ITEM_HOLD"
+        status = "ACTION_REQUIRED"
+        summary = f"Hold BOL approval on {resolved_po_id}: over-shipment count exceeds open PO balance."
+        actions.append(
+            RecommendedAction(
+                action="VERIFY_OVER_SHIPMENT_WITH_PM",
+                target=resolved_po_id,
+                requires_approval=True,
+                detail="Confirm whether extra units represent an unlogged PO revision before signing.",
+            )
+        )
+    else:
+        verdict = "DELIVERY_COMPLETE"
+        status = "OK"
+        summary = f"All lines on {resolved_po_id} reconciled cleanly with zero shortages."
+        actions.append(
+            RecommendedAction(
+                action="APPROVE_GATE_RECEIPT",
+                target=resolved_po_id,
+                requires_approval=True,
+                detail="Cleared to sign BOL and move items to target staging zone.",
+            )
+        )
+
+    confidence = clamp_confidence(0.94 * observation.ocr_quality)
+    evidence_hash = compute_evidence_hash(
+        {
+            "request_id": request_id,
+            "po_id": resolved_po_id,
+            "verdict": verdict,
+            "line_diffs": line_diffs,
+        }
+    )
+
+    resp = SiteLensResponse(
+        request_id=request_id,
+        tool="reconcile_gate_delivery",
+        project_id=project_id,
+        status=status,  # type: ignore[arg-type]
+        verdict=verdict,  # type: ignore[arg-type]
+        confidence=confidence,
+        needs_human_review=False,
+        summary=summary,
+        matched_entities=line_diffs,
+        discrepancies=discrepancies,
+        citations=cites,
+        recommended_actions=actions,
+        privacy_audit=privacy,
+        telemetry=telemetry,
+        evidence_hash=evidence_hash,
+    )
+    store.append_audit(
+        request_id,
+        project_id,
+        "reconcile_gate_delivery",
+        resp.verdict,
+        resp.confidence,
+        resp.needs_human_review,
+        resp.evidence_hash,
+        resp.model_dump_json(),
+    )
+    return resp
