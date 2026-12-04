@@ -629,3 +629,142 @@ export function ProjectRegistryDialog({
                         fill="#b8330a"
                         radius={[0, 0, 0, 0]}
                         maxBarSize={26}
+                        isAnimationActive={false}
+                      />
+                      <Bar
+                        yAxisId="pct"
+                        dataKey="confidence_pct"
+                        name="Confidence (%)"
+                        fill="#111111"
+                        radius={[0, 0, 0, 0]}
+                        maxBarSize={26}
+                        isAnimationActive={false}
+                      />
+                    </BarChart>
+                  </div>
+                </div>
+              )}
+
+              <div className="overflow-x-auto rounded-none border border-sl-hairline-strong bg-sl-surface">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="bg-sl-recessed text-sl-ink border-b border-sl-hairline-strong text-xs font-semibold">
+                    <tr>
+                      <th className="py-2.5 px-3">Verdict</th>
+                      <th className="py-2.5 px-3">Tool</th>
+                      <th className="py-2.5 px-3">Conf.</th>
+                      <th className="py-2.5 px-3">Latency / cost</th>
+                      <th className="py-2.5 px-3">Evidence hash</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-sl-hairline">
+                    {auditRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-4 px-3 text-sl-mute">
+                          No inspection checks recorded yet for this project.
+                        </td>
+                      </tr>
+                    ) : (
+                      auditRows.map((a, i) => {
+                        const conf = typeof a.confidence === "number" ? a.confidence : 0;
+                        const hash = String(a.evidence_hash ?? "");
+                        const respObj =
+                          a.response && typeof a.response === "object"
+                            ? (a.response as { telemetry?: { latency_ms?: number; estimated_cost_usd?: number } })
+                            : null;
+                        const lat = respObj?.telemetry?.latency_ms;
+                        const cost = respObj?.telemetry?.estimated_cost_usd;
+                        return (
+                          <tr
+                            key={String(a.request_id ?? `${hash}-${i}`)}
+                            className="hover:bg-sl-recessed/50 transition-colors"
+                          >
+                            <td className="py-2.5 px-3 font-semibold text-sl-ink whitespace-nowrap">
+                              {String(a.verdict ?? "")}
+                            </td>
+                            <td className="py-2.5 px-3 text-sl-secondary whitespace-nowrap">
+                              {String(a.tool ?? "")}
+                            </td>
+                            <td className="py-2.5 px-3 tabular-figures text-sl-secondary whitespace-nowrap">
+                              {(conf * 100).toFixed(0)}%
+                            </td>
+                            <td className="py-2.5 px-3 tabular-figures text-sl-secondary whitespace-nowrap">
+                              {lat != null ? `${lat}ms` : "-"}
+                              {cost != null ? ` / $${cost.toFixed(5)}` : ""}
+                            </td>
+                            <td
+                              className="py-2.5 px-3 tabular-figures text-sl-mute truncate max-w-[200px]"
+                              title={hash}
+                            >
+                              {hash.slice(0, 22)}…
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {tab === "import" && (
+            <form onSubmit={(e) => void handleImportSubmit(e)} className="space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-sl-secondary">
+                  Paste a project JSON bundle (zones, PO lines, optional warehouse staging) to run
+                  SiteLens against your own project truth.
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={importBusy}
+                  onClick={() => {
+                    setJsonText(JSON.stringify(CUSTOM_PROJECT_SAMPLE, null, 2));
+                    setImportError(null);
+                  }}
+                >
+                  Reset substation sample
+                </Button>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="project-import-json" className="block text-xs font-semibold text-sl-ink">
+                  Project bundle JSON
+                </label>
+                <textarea
+                  id="project-import-json"
+                  rows={11}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-invalid={Boolean(importError)}
+                  aria-describedby={importError ? "project-import-error" : undefined}
+                  value={jsonText}
+                  onChange={(e) => {
+                    setJsonText(e.target.value);
+                    if (importError) setImportError(null);
+                  }}
+                  className="w-full rounded-none border border-sl-cmd-border bg-sl-cmd p-3.5 font-mono text-base sm:text-xs text-white leading-relaxed tabular-figures outline-none focus:border-sl-brand"
+                />
+                {importError && (
+                  <p id="project-import-error" role="alert" className="text-xs font-semibold text-sl-brand">
+                    {importError}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-3">
+                <Button type="button" variant="outline" size="sm" disabled={importBusy} onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="brand" size="sm" disabled={importBusy}>
+                  {importBusy ? "Importing…" : "Import & switch project"}
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
