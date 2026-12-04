@@ -1,0 +1,68 @@
+[
+  {
+    "zone_id": "L2-ELEC-201",
+    "name": "Level 2 Electrical Room 201",
+    "level": "Level 2",
+    "sheet": "E-201",
+    "rev": "Rev 2",
+    "grid": "B2",
+    "svg_file": "floorplans/E-201.svg",
+    "pin_x": 310,
+    "pin_y": 210
+  },
+  {
+    "zone_id": "L3-PLANT-302",
+    "name": "Level 3 Mechanical Plant Room 302",
+    "level": "Level 3",
+    "sheet": "M-301",
+    "rev": "Rev 4",
+    "grid": "B3",
+    "svg_file": "floorplans/M-301.svg",
+    "pin_x": 260,
+    "pin_y": 240
+  },
+  {
+    "zone_id": "L4-PENTHOUSE-N",
+    "name": "Level 4 North Chiller Penthouse",
+    "level": "Level 4",
+    "sheet": "M-401",
+    "rev": "Rev 3",
+    "grid": "C4",
+    "svg_file": "floorplans/M-401.svg",
+    "pin_x": 540,
+    "pin_y": 175
+  },
+  {
+    "zone_id": "YARD-PAD-01",
+    "name": "North Generator Yard Pad 01",
+    "level": "Ground Yard",
+    "sheet": "YARD-01",
+    "rev": "Rev 1",
+    "grid": "A1",
+    "svg_file": "floorplans/YARD-01.svg",
+    "pin_x": 220,
+    "pin_y": 190
+  },
+  {
+    "zone_id": "GATE-B-RECEIVING",
+    "name": "Gate B Material Receiving Bay",
+    "level": "Ground Yard",
+    "sheet": "YARD-01",
+    "rev": "Rev 1",
+    "grid": "D4",
+    "svg_file": "floorplans/YARD-01.svg",
+    "pin_x": 620,
+    "pin_y": 330
+  },
+  {
+    "zone_id": "WH-RACK-B04",
+    "name": "Site Warehouse Rack B-04",
+    "level": "Warehouse",
+    "sheet": "YARD-01",
+    "rev": "Rev 1",
+    "grid": "E2",
+    "svg_file": "floorplans/YARD-01.svg",
+    "pin_x": 680,
+    "pin_y": 140
+  }
+]
