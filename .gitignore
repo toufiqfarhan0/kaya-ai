@@ -1,0 +1,32 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.db
+*.sqlite3
+
+# Node / Next.js
+web/node_modules/
+web/.next/
+web/out/
+web/coverage/
+web/test-results/
+web/playwright-report/
+*.tsbuildinfo
+
+# Env & local secrets
+.env
+.env.local
+.env.*.local
+
+# Local agent/workflow metadata (keep locally, exclude from public submission repo)
+.agents/
+.gravitas/
+.100x/
+.hallmark/
+GRAVITAS_MEMORY.md
+verify/
+SITELENS_IMPLEMENTATION_PLAN.md
