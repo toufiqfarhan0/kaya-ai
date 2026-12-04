@@ -1,0 +1,154 @@
+[
+  {
+    "po_id": "PO-4419",
+    "vendor": "Trane Commercial HVAC Systems",
+    "csi_division": "23 64 26",
+    "status": "PARTIAL_DELIVERED",
+    "lines": [
+      {
+        "line_number": 1,
+        "sku": "TRN-CGAM120-A",
+        "asset_tag": "CH-3A",
+        "model": "Trane CGAM-120",
+        "serial": "U26K04809",
+        "description": "120-Ton Air-Cooled Scroll Chiller (480V 3Ph)",
+        "ordered_qty": 1,
+        "previously_received_qty": 1,
+        "unit": "EA",
+        "expected_zone_id": "L3-PLANT-302",
+        "submittal_id": "SUB-2301",
+        "expected_voltage": "480V"
+      },
+      {
+        "line_number": 3,
+        "sku": "TRN-CGAM120-B",
+        "asset_tag": "CH-4B",
+        "model": "Trane CGAM-120",
+        "serial": "U26K04812",
+        "description": "120-Ton Air-Cooled Scroll Chiller (480V 3Ph, Penthouse Skid)",
+        "ordered_qty": 1,
+        "previously_received_qty": 0,
+        "unit": "EA",
+        "expected_zone_id": "L4-PENTHOUSE-N",
+        "submittal_id": "SUB-2301",
+        "expected_voltage": "480V"
+      }
+    ]
+  },
+  {
+    "po_id": "PO-4420",
+    "vendor": "Schneider Electric India",
+    "csi_division": "26 24 13",
+    "status": "OPEN",
+    "lines": [
+      {
+        "line_number": 1,
+        "sku": "SQD-QED2-4000",
+        "asset_tag": "SWB-M1",
+        "model": "Square D QED-2 4000A",
+        "serial": "SE26M99104",
+        "description": "480V 4000A Main-Tie-Main Switchboard 65kAIC",
+        "ordered_qty": 1,
+        "previously_received_qty": 0,
+        "unit": "EA",
+        "expected_zone_id": "L2-ELEC-201",
+        "submittal_id": "SUB-2601",
+        "expected_voltage": "480V"
+      }
+    ]
+  },
+  {
+    "po_id": "PO-4421",
+    "vendor": "Caterpillar Power Systems",
+    "csi_division": "26 32 13",
+    "status": "DELIVERED",
+    "lines": [
+      {
+        "line_number": 1,
+        "sku": "CAT-C32-1000",
+        "asset_tag": "GEN-01",
+        "model": "Caterpillar C32 1000kW",
+        "serial": "CAT32G77410",
+        "description": "1000kW Standby Diesel Generator Set w/ Sound Attenuated Enclosure",
+        "ordered_qty": 1,
+        "previously_received_qty": 1,
+        "unit": "EA",
+        "expected_zone_id": "YARD-PAD-01",
+        "submittal_id": "SUB-2604",
+        "expected_voltage": "480V"
+      }
+    ]
+  },
+  {
+    "po_id": "PO-4422",
+    "vendor": "Schneider Electric Distribution",
+    "csi_division": "26 24 16",
+    "status": "IN_TRANSIT",
+    "lines": [
+      {
+        "line_number": 1,
+        "sku": "SQD-NQ442L2C-A",
+        "asset_tag": "LP-2A",
+        "model": "Schneider NQ 225A Panelboard",
+        "serial": "SE26P22011",
+        "description": "Level 2 Lighting & Controls Panelboard LP-2A",
+        "ordered_qty": 1,
+        "previously_received_qty": 0,
+        "unit": "EA",
+        "expected_zone_id": "L2-ELEC-201",
+        "submittal_id": "SUB-2601",
+        "expected_voltage": "208V"
+      },
+      {
+        "line_number": 2,
+        "sku": "SQD-NQ442L2C-B",
+        "asset_tag": "LP-2B",
+        "model": "Schneider NQ 225A Panelboard",
+        "serial": "SE26P22012",
+        "description": "Level 2 Mechanical Aux Panelboard LP-2B",
+        "ordered_qty": 1,
+        "previously_received_qty": 0,
+        "unit": "EA",
+        "expected_zone_id": "L2-ELEC-201",
+        "submittal_id": "SUB-2601",
+        "expected_voltage": "208V"
+      },
+      {
+        "line_number": 3,
+        "sku": "SQD-NLK-400",
+        "asset_tag": "LUG-KIT-400A",
+        "model": "Schneider 400A Neutral Lug Kit",
+        "serial": "BATCH-NLK-2609",
+        "description": "400A Copper Neutral Lug Termination Kit",
+        "ordered_qty": 6,
+        "previously_received_qty": 0,
+        "unit": "KIT",
+        "expected_zone_id": "L2-ELEC-201",
+        "submittal_id": "SUB-2601",
+        "expected_voltage": "N/A"
+      }
+    ]
+  },
+  {
+    "po_id": "PO-4423",
+    "vendor": "Apex Cable & Strut India",
+    "csi_division": "26 05 36",
+    "status": "OPEN",
+    "lines": [
+      {
+        "line_number": 1,
+        "sku": "APX-TRAPEZE-HGR",
+        "asset_tag": "HGR-L2-SET",
+        "model": "Apex Seismic Trapeze Hanger Set",
+        "serial": "BATCH-APX-881",
+        "description": "Galvanized Seismic Hanger Assemblies for Level 2 Ductwork & Tray",
+        "ordered_qty": 24,
+        "previously_received_qty": 12,
+        "unit": "SET",
+        "expected_zone_id": "L2-ELEC-201",
+        "submittal_id": null,
+        "expected_voltage": "N/A"
+      }
+    ]
+  }
+]
