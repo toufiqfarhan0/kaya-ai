@@ -1,0 +1,145 @@
+{
+  "skills": {
+    "accessibility": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "5d83570fc8729519d47a1082d3f803d2775dca8c1de9fcfbd3cd0cd6dc16115e",
+      "skillPath": "skills/accessibility/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "api-design": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "81d497a208fd9e18972b4a4a6fadc1a1af1de691382f02fd6d387bb505160a78",
+      "skillPath": "skills/api-design/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "click-path-audit": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "5ca32a22b2bf9432f23fce66693d48f99a1bcb264c69aecb5a86b85c3c3e0083",
+      "skillPath": "skills/click-path-audit/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "dashboard-builder": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "e3f53accfe2fb290243154975401cfaa222503bbda73557c525d4387d1ab0171",
+      "skillPath": "skills/dashboard-builder/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "e2e-testing": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "8fcd852826a2486c8f09f9493e0536adc505ccd641b70841e74915ce2f1ffb41",
+      "skillPath": "skills/e2e-testing/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "fastapi-patterns": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "519f717c1a362888446a492b520106f15dbcd671dce3d34096ce346f4302d2ac",
+      "skillPath": "skills/fastapi-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "frontend-a11y": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "a75b4ef44b6b14f0eef8e48238f6e8e15c44cf3d329bf517e6bbc471de74efd2",
+      "skillPath": "skills/frontend-a11y/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "frontend-design-direction": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "f7b6c8d0883c750ee2fa2e4572c07bfe25699fd338305a2d9f7061b76e1a2d1a",
+      "skillPath": "skills/frontend-design-direction/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "frontend-patterns": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "3c9ff06bd5ac5684fcaa83376dd544a116685c67e8bf6694d4fb1772488c161c",
+      "skillPath": "skills/frontend-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "mcp-server-patterns": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "7e2d81fd8515cc6a9dc1e8cafee476fcee4361d0922e1336a3d14ba655f694d5",
+      "skillPath": "skills/mcp-server-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "production-audit": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "3c6c32f825a6ac78bafda43d6341b6a34016561ffcce7f00ca690fb4d1312125",
+      "skillPath": "skills/production-audit/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "python-patterns": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "2771a46d843b25e27277c1acf10d1748fc75850ad3c2549dea3597db9354b0e6",
+      "skillPath": "skills/python-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "python-testing": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "8a8be888ec64744560903855e07cc667e323e52a4d1fd415809218e6fff5a241",
+      "skillPath": "skills/python-testing/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "react-patterns": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "94cbe8da465b425441563f529cee88f21c5b05ad824fd3b4272d3e9edc326f35",
+      "skillPath": "skills/react-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "react-performance": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "ab40a9681c0f0623810ddc983c78235c213d366537559ae39fbe42048b03805b",
+      "skillPath": "skills/react-performance/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "react-testing": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "714afd851c8c43fe67ee327e28adb5e3b75caf38540abeef05e3ecb6a812c180",
+      "skillPath": "skills/react-testing/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "security-review": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "7a02e03ea28c9c2ec8ca5c07e191542b737f674f6d02ce34d4918df2b9b07b35",
+      "skillPath": "skills/security-review/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "security-scan": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "2df14b25fe855cba1f75df9e1174ef061f32b00b954c89dac5bc1bd589b7d9d4",
+      "skillPath": "skills/security-scan/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "typescript-patterns": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "7bf6b11a0e0b2bbccb5bcc90c30222842ae735effe85178fbeba58b50ce4891b",
+      "skillPath": "skills/typescript-patterns/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    },
+    "verification-loop": {
+      "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53",
+      "computedHash": "82125ed44eaccad22d6f39e77c2e35650c16e484c3f8a3e79989b0a197f94d21",
+      "skillPath": "skills/verification-loop/SKILL.md",
+      "source": "affaan-m/ECC",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
