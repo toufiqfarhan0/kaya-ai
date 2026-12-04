@@ -263,3 +263,147 @@ def map_site_walk(
                     "CHECK",
                     "ROOM",
                     "AREA",
+                    "NORTH",
+                    "SOUTH",
+                    "SYSTEM",
+                    "EQUIPMENT",
+                    "STATUS",
+                    "UPDATE",
+                    "DELAY",
+                    "TODAY",
+                    "TOMORROW",
+                    "EARLY",
+                    "LATE",
+                }
+                words = {w for w in re.findall(r"[A-Z]{4,}", upper) if w not in stop_words}
+                if words:
+                    vendor_or_desc = [
+                        r
+                        for r in po_lines
+                        if any(
+                            w in str(r.get("vendor", "")).upper() or w in str(r.get("description", "")).upper()
+                            for w in words
+                        )
+                    ]
+                    if len(vendor_or_desc) >= 2:
+                        candidate_group = vendor_or_desc
+
+            if len(candidate_group) >= 2:
+                tags_preview = " or ".join(str(p["asset_tag"]) for p in candidate_group[:3])
+                for p in candidate_group:
+                    eid = str(p["id"])
+                    if eid not in ambiguous_seen_ids:
+                        ambiguous_seen_ids.add(eid)
+                        ambiguous_candidates.append(
+                            CandidateOption(
+                                entity_id=eid,
+                                entity_type="po_line",
+                                label=f"{p['asset_tag']} ({p['description']}) - {p['po_id']} L{p['line_number']}",
+                                score=round(1.0 / len(candidate_group), 2),
+                                zone_id=str(p["expected_zone_id"]),
+                                po_id=str(p["po_id"]),
+                            )
+                        )
+                    citations.append(
+                        Citation(
+                            source_type="purchase_order",
+                            doc_id=str(p["po_id"]),
+                            ref=f"Line {p['line_number']} ({p['asset_tag']}) candidate at {ts_ref}",
+                        )
+                    )
+                discrepancies.append(
+                    Discrepancy(
+                        code="AMBIGUOUS_SPOKEN_ENTITY",
+                        severity="MEDIUM",
+                        observed=f'Spoken reference at {ts_ref}: "{text}"',
+                        expected=f"Exact asset tag ({tags_preview})",
+                    )
+                )
+
+    handoff_id: str | None = None
+    if ambiguous_candidates:
+        handoff_id = f"ho_{uuid.uuid4().hex[:10]}"
+        candidate_tags = ", ".join(c.label.split(" ")[0] for c in ambiguous_candidates)
+        store.create_handoff(
+            handoff_id=handoff_id,
+            project_id=project_id,
+            tool="process_site_walk_audio",
+            reason=f"Spoken site-walk reference matches {len(ambiguous_candidates)} items ({candidate_tags}).",
+            candidates=[c.model_dump() for c in ambiguous_candidates],
+        )
+        actions.append(
+            RecommendedAction(
+                action="HUMAN_DISAMBIGUATION_REQUIRED",
+                target=handoff_id,
+                requires_approval=True,
+                detail=f"Confirm which asset tag applies ({candidate_tags}).",
+            )
+        )
+        verdict = "CONTAINS_AMBIGUITIES_REVIEW"
+        status = "NEEDS_HUMAN_REVIEW"
+        confidence = 0.68
+        needs_review = True
+        handoff_reason: str | None = (
+            f"Ambiguous spoken reference matches {len(ambiguous_candidates)} candidate items ({candidate_tags})."
+        )
+        summary = (
+            f"Extracted {len(matched_entities)} verified site-walk updates and flagged "
+            f"1 ambiguous reference ({', '.join(c.entity_id for c in ambiguous_candidates)}) for human choice."
+        )
+    elif matched_entities:
+        verdict = "ACTIONS_EXTRACTED"
+        status = "ACTION_REQUIRED" if actions else "OK"
+        confidence = 0.91
+        needs_review = False
+        handoff_reason = None
+        summary = f"Extracted {len(matched_entities)} verified site-walk records with timestamps."
+    else:
+        verdict = "NO_SYSTEM_ENTITIES_FOUND"
+        status = "NO_MATCH"
+        confidence = 0.30
+        needs_review = True
+        handoff_reason = "Transcript contained no known asset tags or schedule activity IDs."
+        summary = "No project equipment or schedule entities matched the audio recording."
+
+    resp = SiteLensResponse(
+        request_id=request_id,
+        tool="process_site_walk_audio",
+        project_id=project_id,
+        status=status,  # type: ignore[arg-type]
+        verdict=verdict,  # type: ignore[arg-type]
+        confidence=confidence,
+        needs_human_review=needs_review,
+        handoff_id=handoff_id,
+        handoff_reason=handoff_reason,
+        candidates=ambiguous_candidates,
+        summary=summary,
+        matched_entities=matched_entities,
+        discrepancies=discrepancies,
+        citations=citations,
+        recommended_actions=actions,
+        privacy_audit=PrivacyAudit(
+            pii_redacted=pii_was_redacted,
+            person_tracking_disabled=True,
+            synthetic_actor_id=clean_speaker.clean_text,
+        ),
+        telemetry=telemetry,
+        evidence_hash=compute_evidence_hash(
+            {
+                "request_id": request_id,
+                "verdict": verdict,
+                "matched_entities": matched_entities,
+                "handoff_id": handoff_id,
+            }
+        ),
+    )
+    store.append_audit(
+        request_id,
+        project_id,
+        "process_site_walk_audio",
+        resp.verdict,
+        resp.confidence,
+        resp.needs_human_review,
+        resp.evidence_hash,
+        resp.model_dump_json(),
+    )
+    return resp
