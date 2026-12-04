@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <pattern id="minor-grid-e201" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#E7E4DA" stroke-width="0.6"/>
+    </pattern>
+    <pattern id="wall-hatch-e201" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#8C897E" stroke-width="0.9"/>
+    </pattern>
+    <pattern id="nec-hatch-e201" width="8" height="8" patternTransform="rotate(-45)" patternUnits="userSpaceOnUse">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#D1CFC5" stroke-width="0.8"/>
+    </pattern>
+  </defs>
+
+  <rect width="800" height="450" fill="#F8F7F2"/>
+  <rect x="44" y="34" width="724" height="388" fill="#FDFCF8" stroke="#141413" stroke-width="1.4"/>
+  <rect x="44" y="34" width="724" height="388" fill="url(#minor-grid-e201)"/>
+
+  <g stroke="#CBC8BC" stroke-width="0.75" stroke-dasharray="6 4">
+    <line x1="160" y1="34" x2="160" y2="352"/><line x1="320" y1="34" x2="320" y2="352"/>
+    <line x1="480" y1="34" x2="480" y2="352"/><line x1="640" y1="34" x2="640" y2="352"/>
+    <line x1="44" y1="112" x2="768" y2="112"/><line x1="44" y1="225" x2="768" y2="225"/>
+    <line x1="44" y1="337" x2="768" y2="337"/>
+  </g>
+
+  <g font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="10" font-weight="600" fill="#141413" text-anchor="middle" dominant-baseline="central">
+    <g><circle cx="96" cy="18" r="10" fill="#FFFFFF" stroke="#141413" stroke-width="1"/><text x="96" y="18">A</text></g>
+    <g><circle cx="240" cy="18" r="10" fill="#FFFFFF" stroke="#141413" stroke-width="1"/><text x="240" y="18">B</text></g>
+    <g><circle cx="400" cy="18" r="10" fill="#FFFFFF" stroke="#141413" stroke-width="1"/><text x="400" y="18">C</text></g>
+    <g><circle cx="560" cy="18" r="10" fill="#FFFFFF" stroke="#141413" stroke-width="1"/><text x="560" y="18">D</text></g>
+    <g><circle cx="704" cy="18" r="10" fill="#FFFFFF" stroke="#141413" stroke-width="1"/><text x="704" y="18">E</text></g>
+    <g><circle cx="22" cy="72" r="10" fill="#FFFFFF" stroke="#141413" stroke-width="1"/><text x="22" y="72">1</text></g>
+    <g><circle cx="22" cy="168" r="10" fill="#FFFFFF" stroke="#141413" stroke-width="1"/><text x="22" y="168">2</text></g>
+    <g><circle cx="22" cy="274" r="10" fill="#FFFFFF" stroke="#141413" stroke-width="1"/><text x="22" y="274">3</text></g>
+    <g><circle cx="22" cy="340" r="10" fill="#FFFFFF" stroke="#141413" stroke-width="1"/><text x="22" y="340">4</text></g>
+  </g>
+
+  <path d="M 64 52 H 740 V 352 H 64 Z M 74 62 V 342 H 730 V 62 Z" fill="url(#wall-hatch-e201)" fill-rule="evenodd" stroke="#141413" stroke-width="1.4"/>
+
+  <rect x="520" y="84" width="184" height="228" fill="#F3F1E8" stroke="#6B6962" stroke-width="1"/>
+  <text x="612" y="196" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" font-weight="600" fill="#6B6962" text-anchor="middle" letter-spacing="0.08em">DATA HALL 2B BUSWAY FEED</text>
+
+  <rect x="134" y="86" width="346" height="226" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+  <text x="150" y="108" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#141413" letter-spacing="0.06em">ROOM 201 · L2 ELECTRICAL ROOM</text>
+  <text x="150" y="122" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" fill="#6B6962">MAIN LV DISTRIBUTION · 480V / 208V</text>
+
+  <line x1="480" y1="240" x2="480" y2="292" stroke="#FFFFFF" stroke-width="3.5"/>
+  <line x1="480" y1="240" x2="444" y2="240" stroke="#141413" stroke-width="1.2"/>
+  <path d="M 444 240 A 36 36 0 0 0 480 276" fill="none" stroke="#8C897E" stroke-width="0.9" stroke-dasharray="3 2"/>
+
+  <rect x="164" y="232" width="290" height="60" fill="url(#nec-hatch-e201)" stroke="#8C897E" stroke-width="1" stroke-dasharray="4 3"/>
+  <rect x="210" y="274" width="198" height="14" fill="#FFFFFF"/>
+  <text x="309" y="284" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8.5" font-weight="600" fill="#6B6962" text-anchor="middle" letter-spacing="0.08em">48" NEC WORKING CLEARANCE ZONE</text>
+
+  <rect x="164" y="144" width="124" height="68" fill="#F8F7F2" stroke="#141413" stroke-width="1.8"/>
+  <text x="226" y="174" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#141413" text-anchor="middle">SWB-M1</text>
+  <text x="226" y="191" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8.5" fill="#6B6962" text-anchor="middle">3000A SWITCHBOARD</text>
+
+  <rect x="302" y="152" width="66" height="60" fill="#F8F7F2" stroke="#141413" stroke-width="1.6"/>
+  <text x="335" y="179" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" font-weight="700" fill="#141413" text-anchor="middle">LP-2A</text>
+  <text x="335" y="194" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8" fill="#6B6962" text-anchor="middle">LIGHTING</text>
+
+  <rect x="382" y="152" width="66" height="60" fill="#F8F7F2" stroke="#141413" stroke-width="1.6"/>
+  <text x="415" y="179" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" font-weight="700" fill="#141413" text-anchor="middle">LP-2B</text>
+  <text x="415" y="194" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8" fill="#6B6962" text-anchor="middle">CRITICAL</text>
+
+  <line x1="288" y1="176" x2="302" y2="176" stroke="#141413" stroke-width="2"/>
+  <line x1="368" y1="176" x2="382" y2="176" stroke="#141413" stroke-width="2"/>
+
+  <!-- Clear Drafting Footer Zone (y=360..422) -->
+  <g transform="translate(68, 384)">
+    <line x1="0" y1="14" x2="88" y2="14" stroke="#141413" stroke-width="1"/>
+    <rect x="0" y="10" width="22" height="4" fill="#141413"/><rect x="44" y="10" width="22" height="4" fill="#141413"/>
+    <text x="0" y="5" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8.5" font-weight="600" fill="#474641">0</text>
+    <text x="44" y="5" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8.5" font-weight="600" fill="#474641" text-anchor="middle">4'</text>
+    <text x="88" y="5" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8.5" font-weight="600" fill="#474641" text-anchor="end">8' (1/8" = 1'-0")</text>
+  </g>
+  <g transform="translate(476, 391)">
+    <circle cx="0" cy="0" r="12" fill="#FFFFFF" stroke="#141413" stroke-width="1"/>
+    <polygon points="0,-10 -3.5,2 0,0 3.5,2" fill="#141413"/>
+    <text x="0" y="9.5" font-family="ui-sans-serif, system-ui, sans-serif" font-size="7" font-weight="700" fill="#141413" text-anchor="middle">N</text>
+  </g>
+
+  <g transform="translate(504, 360)">
+    <rect x="0" y="0" width="264" height="62" fill="#FFFFFF" stroke="#141413" stroke-width="1.2"/>
+    <line x1="0" y1="22" x2="264" y2="22" stroke="#141413" stroke-width="0.9"/>
+    <line x1="184" y1="22" x2="184" y2="62" stroke="#141413" stroke-width="0.9"/>
+    <text x="10" y="14" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9.5" font-weight="700" fill="#141413" letter-spacing="0.06em">PROJECT HORIZON · 12MW TIER-III</text>
+    <text x="10" y="38" font-family="ui-sans-serif, system-ui, sans-serif" font-size="9" font-weight="600" fill="#474641">LEVEL 2 ELECTRICAL PLAN</text>
+    <text x="10" y="52" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8.5" fill="#6B6962">ZONE L2-ELEC-201 · GRID B2</text>
+    <text x="224" y="38" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#141413" text-anchor="middle">E-201</text>
+    <text x="224" y="53" font-family="ui-sans-serif, system-ui, sans-serif" font-size="8.5" fill="#6B6962" text-anchor="middle">REV 2</text>
+  </g>
+</svg>
