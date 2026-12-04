@@ -214,3 +214,260 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
         const [ov, projList, health] = await Promise.all([
           fetchOverview(projectId),
           listProjects().catch(() => [] as ProjectSummary[]),
+          fetchHealth().catch(() => null),
+        ]);
+        if (seq !== undefined && seq !== actionSeqRef.current) return;
+        setOverview(ov);
+        if (projList.length > 0) {
+          setProjects(projList);
+        }
+        if (health?.mode === "hybrid" || health?.mode === "local") {
+          setBackendMode(health.mode);
+        }
+        onOverviewChange?.(ov);
+      } catch (err) {
+        if (seq !== undefined && seq !== actionSeqRef.current) return;
+        if (surfaceError) {
+          const detail = err instanceof Error ? err.message : "Backend unavailable";
+          setErrorMsg(
+            `Could not load ${projectId} overview (${detail}). Verify the FastAPI server is running.`
+          );
+          lastFailedRetryRef.current = async () => {
+            const retrySeq = ++actionSeqRef.current;
+            await refreshOverview(projectId, retrySeq, true);
+          };
+        }
+      }
+    },
+    [onOverviewChange]
+  );
+
+  const handleRunDemo = useCallback(
+    async (scenarioId: string) => {
+      const seq = ++actionSeqRef.current;
+      handoffSeqRef.current += 1;
+      setResolvingKey(null);
+      setHandoffError(null);
+      setActiveProjectId("PROJ-HORIZON-DC1");
+      setActiveScenarioId(scenarioId);
+      setActiveTab(SCENARIO_TAB_MAP[scenarioId] ?? "equipment");
+      setBusy(true);
+      setErrorMsg(null);
+      lastFailedRetryRef.current = async () => {
+        await handleRunDemo(scenarioId);
+      };
+      try {
+        const res = await runDemoScenario(scenarioId);
+        if (seq !== actionSeqRef.current) return;
+        setResult(res);
+        await refreshOverview("PROJ-HORIZON-DC1", seq, false);
+      } catch (err) {
+        if (seq !== actionSeqRef.current) return;
+        const detail = err instanceof Error ? err.message : "Request failed";
+        setErrorMsg(`API connection error (${detail}). Check the FastAPI server and retry.`);
+      } finally {
+        if (seq === actionSeqRef.current) {
+          setBusy(false);
+        }
+      }
+    },
+    [refreshOverview]
+  );
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("blank") && params.get("demo") !== "1") {
+        const seq = ++actionSeqRef.current;
+        void refreshOverview("PROJ-HORIZON-DC1", seq, true);
+        return;
+      }
+    }
+    void handleRunDemo("ch4b_wrong_floor");
+    // Mount-only initialization
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (externalTrigger?.scenarioId && externalTrigger.nonce !== lastTriggerNonceRef.current) {
+      lastTriggerNonceRef.current = externalTrigger.nonce;
+      void handleRunDemo(externalTrigger.scenarioId);
+    }
+  }, [externalTrigger, handleRunDemo]);
+
+  async function handleSelectProject(nextProjectId: string) {
+    const seq = ++actionSeqRef.current;
+    handoffSeqRef.current += 1;
+    setActiveProjectId(nextProjectId);
+    setActiveScenarioId(null);
+    setResult(null);
+    setOverview(null);
+    onOverviewChange?.(null);
+    setBusy(false);
+    setResolvingKey(null);
+    setHandoffError(null);
+    setErrorMsg(null);
+    lastFailedRetryRef.current = null;
+    toast(`Switched project to ${nextProjectId}`);
+    await refreshOverview(nextProjectId, seq, true);
+  }
+
+  async function handleProjectImported(summary: ProjectSummary) {
+    const seq = ++actionSeqRef.current;
+    handoffSeqRef.current += 1;
+    setProjects((prev) => {
+      const filtered = prev.filter((p) => p.project_id !== summary.project_id);
+      return [...filtered, summary];
+    });
+    setActiveProjectId(summary.project_id);
+    setActiveScenarioId(null);
+    setResult(null);
+    setOverview(null);
+    onOverviewChange?.(null);
+    setBusy(false);
+    setResolvingKey(null);
+    setHandoffError(null);
+    setErrorMsg(null);
+    lastFailedRetryRef.current = null;
+    toast.success(`Imported project ${summary.project_id} (${summary.po_line_count} POs)`);
+    await refreshOverview(summary.project_id, seq, true);
+  }
+
+  async function runAction(fn: () => Promise<SiteLensResponse>) {
+    const seq = ++actionSeqRef.current;
+    const projectSnapshot = activeProjectId;
+    handoffSeqRef.current += 1;
+    setResolvingKey(null);
+    setHandoffError(null);
+    setActiveScenarioId(null);
+    setBusy(true);
+    setErrorMsg(null);
+    lastFailedRetryRef.current = async () => {
+      await runAction(fn);
+    };
+    try {
+      const res = await fn();
+      if (seq !== actionSeqRef.current) return;
+      setResult(res);
+      await refreshOverview(projectSnapshot, seq, false);
+    } catch (err) {
+      if (seq !== actionSeqRef.current) return;
+      const msg = err instanceof Error ? err.message : "Inspection request failed.";
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      if (seq === actionSeqRef.current) {
+        setBusy(false);
+      }
+    }
+  }
+
+  async function handleResolveHandoff(
+    handoffId: string,
+    selectedEntityId: string,
+    decision: "CONFIRM_ACTION" | "REJECT_FLAG" = "CONFIRM_ACTION"
+  ) {
+    const hSeq = ++handoffSeqRef.current;
+    const projectSnapshot = activeProjectId;
+    const key = `${handoffId}:${selectedEntityId}`;
+    setResolvingKey(key);
+    setHandoffError(null);
+    setErrorMsg(null);
+    try {
+      const res = await resolveHandoff(handoffId, selectedEntityId, decision);
+      if (hSeq !== handoffSeqRef.current) return;
+      setResult(res);
+      toast.success("Handoff decision committed to audit ledger");
+      await refreshOverview(projectSnapshot, actionSeqRef.current, false);
+    } catch (err) {
+      if (hSeq !== handoffSeqRef.current) return;
+      const msg = err instanceof Error ? err.message : "Could not save handoff confirmation.";
+      setHandoffError(msg);
+      toast.error(msg);
+      if (!registryOpen) {
+        setErrorMsg(msg);
+      }
+    } finally {
+      if (hSeq === handoffSeqRef.current) {
+        setResolvingKey(null);
+      }
+    }
+  }
+
+  async function handleCopyHash(hash: string) {
+    const ok = await copyTextSafe(hash);
+    if (!ok) {
+      toast.error("Clipboard copy unavailable");
+      return;
+    }
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    setCopiedHash(true);
+    toast.success("Copied SHA-256 evidence hash");
+    copyTimerRef.current = setTimeout(() => setCopiedHash(false), 1800);
+  }
+
+  async function handleCopyLaunchCmd() {
+    const ok = await copyTextSafe(UVICORN_LAUNCH_CMD);
+    if (!ok) {
+      toast.error("Clipboard copy unavailable");
+      return;
+    }
+    if (cmdTimerRef.current) clearTimeout(cmdTimerRef.current);
+    setCopiedCmd(true);
+    toast.success("Copied uvicorn launch command");
+    cmdTimerRef.current = setTimeout(() => setCopiedCmd(false), 1800);
+  }
+
+  const openHandoffCount = overview?.open_handoffs.length ?? 0;
+  const poCount = overview?.po_lines.length ?? 0;
+  const confPct = result ? Math.round(result.confidence * 100) : 0;
+  const verdictTone: VerdictTone = result ? getVerdictTone(result) : "warn";
+  const verdictStyles = VERDICT_BANNER_CLASSES[verdictTone];
+  const modelModeLabel =
+    result?.telemetry.mode === "hybrid" || (result == null && backendMode === "hybrid")
+      ? "Hybrid"
+      : "Local";
+
+  const isNetworkError = errorMsg
+    ? /failed to fetch|networkerror|load failed|err_connection|network request|unavailable/i.test(
+        errorMsg
+      )
+    : false;
+
+  return (
+    <div className="rounded-none border border-sl-ink bg-sl-surface overflow-hidden min-w-0">
+      <p className="sr-only" role="status" aria-live="polite">
+        {busy
+          ? `Running verification check for ${activeProjectId}`
+          : result
+            ? `${result.verdict}: ${result.summary}`
+            : `${activeProjectId} ready`}
+      </p>
+
+      {/* Top Instrument & KPI Control Bar */}
+      <div className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-3 border-b border-sl-hairline-strong bg-sl-surface px-4 py-3 min-w-0">
+        <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto min-w-0">
+          <label
+            htmlFor="active-project-select"
+            className="text-xs font-semibold text-sl-mute shrink-0"
+          >
+            Project
+          </label>
+          <select
+            id="active-project-select"
+            aria-label="Active project"
+            value={activeProjectId}
+            onChange={(e) => void handleSelectProject(e.target.value)}
+            className="min-h-[36px] w-full sm:w-auto lg:max-w-[260px] xl:max-w-[320px] max-w-full truncate rounded-none border border-sl-hairline-strong bg-sl-surface px-2.5 py-1 text-xs font-semibold text-sl-ink outline-none focus:border-sl-ink"
+          >
+            {projects.length === 0 ? (
+              <option value={activeProjectId}>{activeProjectId}</option>
+            ) : (
+              projects.map((p) => (
+                <option key={p.project_id} value={p.project_id}>
+                  {p.project_id} ({p.name}, {p.po_line_count} POs)
+                </option>
+              ))
+            )}
+          </select>
+
