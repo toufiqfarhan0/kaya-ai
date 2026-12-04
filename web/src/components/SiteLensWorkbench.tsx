@@ -885,3 +885,102 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             <div className="p-4 sm:p-5 space-y-3 min-w-0">
               <h2 className="flex items-center gap-2 text-sm font-bold text-sl-ink">
                 <FileText className="w-4 h-4 text-sl-ink shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                Authoritative Sources Cited
+              </h2>
+              {result.citations.length === 0 ? (
+                <p className="text-xs text-sl-mute">No external source citations recorded.</p>
+              ) : (
+                <ul className="divide-y divide-sl-hairline border-t border-b border-sl-hairline-strong text-xs">
+                  {result.citations.map((c, idx) => (
+                    <li key={`${c.source_type}-${c.doc_id}-${idx}`} className="py-2.5 min-w-0">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="font-semibold text-sl-ink break-all tabular-figures">{c.doc_id}</span>
+                        <span className="bg-sl-recessed border border-sl-hairline-strong px-2 py-0.5 text-xs text-sl-ink font-medium">
+                          {formatSourceLabel(c.source_type)}
+                        </span>
+                      </div>
+                      <div className="text-xs text-sl-secondary mt-1 break-all leading-relaxed tabular-figures">
+                        {c.ref}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-3 min-w-0">
+              <h2 className="text-sm font-bold text-sl-ink">Recommended Field Actions</h2>
+              {result.recommended_actions.length === 0 ? (
+                <p className="text-xs text-sl-mute">No pending actions required.</p>
+              ) : (
+                <ul className="divide-y divide-sl-hairline border-t border-b border-sl-hairline-strong text-xs">
+                  {result.recommended_actions.map((a, idx) => {
+                    const isClear = a.action.startsWith("CLEAR_") || a.action.startsWith("APPROVE_");
+                    const isHold =
+                      !a.requires_approval &&
+                      (a.action.startsWith("HOLD_") ||
+                        a.action.startsWith("ISSUE_") ||
+                        a.action.startsWith("QUARANTINE") ||
+                        a.action.startsWith("SUBMIT_OSD") ||
+                        a.action.startsWith("NOTIFY_"));
+                    return (
+                      <li key={`${a.action}-${a.target}-${idx}`} className="py-2.5 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-sl-ink break-words">
+                            {formatActionHeadline(a.action)}
+                          </span>
+                          <span
+                            className={`text-xs font-semibold whitespace-nowrap px-2 py-0.5 rounded-none ${
+                              isHold
+                                ? "bg-sl-brand text-white"
+                                : isClear
+                                  ? "bg-sl-ink text-white"
+                                  : "bg-sl-recessed text-sl-ink border border-sl-hairline-strong"
+                            }`}
+                          >
+                            {a.requires_approval
+                              ? "Human sign-off"
+                              : isClear
+                                ? "Cleared"
+                                : isHold
+                                  ? "Immediate hold"
+                                  : "Action queued"}
+                          </span>
+                        </div>
+                        {a.target && (
+                          <div className="text-xs text-sl-mute mt-0.5 break-all tabular-figures">
+                            Target: {a.target}
+                          </div>
+                        )}
+                        {a.detail && (
+                          <div className="text-sl-secondary mt-1 leading-relaxed">{a.detail}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          <McpInspectorDrawer result={result} />
+        </div>
+      )}
+
+      <ProjectRegistryDialog
+        open={registryOpen}
+        initialTab={registryTab}
+        onClose={() => {
+          setRegistryOpen(false);
+          setHandoffError(null);
+        }}
+        overview={overview}
+        busy={busy}
+        resolvingKey={resolvingKey}
+        handoffError={handoffError}
+        onResolveHandoff={(hid, eid, dec) => void handleResolveHandoff(hid, eid, dec)}
+        onProjectImported={handleProjectImported}
+      />
+    </div>
+  );
+}
