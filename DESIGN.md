@@ -16,3 +16,21 @@ Archival Engineering Monograph paired with a Daylight Field Instrument palette. 
 | Command Ink / Dark Plate | `--sl-cmd` | `#111111` | Brand mark header, footer, MCP JSON drawer |
 | Dark Plate Surface | `--sl-cmd-surface` | `#181817` | Code chrome headers |
 | Dark Plate Border | `--sl-cmd-border` | `#2E2E2B` | Dark panel structural hairline |
+| Daylight Canvas | `--sl-canvas` | `#F4F3EF` | Workbench page ground |
+| Instrument Surface | `--sl-surface` | `#FFFFFF` | Active panels, tables, inputs, dialogs |
+| Recessed Well | `--sl-recessed` | `#ECEAE3` | Secondary wells and table headers |
+| Drafting Sheet Plate | `--sl-plate` | `#F9F8F4` | CAD SVG viewport surface |
+| Hairline Border | `--sl-hairline` | `#D2CFC5` | Row and cell rules |
+| Strong Structural Rule | `--sl-hairline-strong` | `#9E9B90` | Outer frames and buttons |
+| Primary Ink | `--sl-ink` | `#111111` | Headings, primary labels, verified badges |
+| Secondary Ink | `--sl-secondary` | `#383733` | Supporting prose |
+| Muted Ink | `--sl-mute` | `#595750` | Metadata captions |
+| Safety Vermilion | `--sl-brand` | `#B8330A` | Critical alerts, primary actions, focus rings |
+| Brand Bright Step | `--sl-brand-bright` | `#F06A3D` | Brand mark square, dark-surface callouts |
+| Brand Tint | `--sl-brand-tint` | `#FCF1ED` | Critical verdict banner surface |
+
+## Layout and interaction rules
+
+- Corner geometry uses `0px` radius (`rounded-none`) across buttons, cards, badges, inputs, and dialogs alongside `1px` structural hairline borders.
+- Top chrome stays a single navigation row with a square vermilion emblem matching the footer mark and `icon.svg` favicon.
+- Transitions and layout animations respect `prefers-reduced-motion`.
