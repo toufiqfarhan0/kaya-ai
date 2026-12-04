@@ -143,3 +143,173 @@ def reconcile_delivery(
         )
         resp = SiteLensResponse(
             request_id=request_id,
+            tool="reconcile_gate_delivery",
+            project_id=project_id,
+            status="NEEDS_HUMAN_REVIEW",
+            verdict="AMBIGUOUS_HANDOFF",
+            confidence=clamp_confidence(0.35 * observation.ocr_quality),
+            needs_human_review=True,
+            handoff_id=handoff_id,
+            handoff_reason="Could not identify PO number on packing slip.",
+            summary="Packing slip PO number missing or illegible; hold gate release for clerk.",
+            citations=ocr_cites,
+            recommended_actions=[
+                RecommendedAction(
+                    action="HOLD_GATE_BOL_SIGNOFF",
+                    target=receiving_zone,
+                    requires_approval=True,
+                    detail="Enter PO number manually or retake clear packing slip photo.",
+                )
+            ],
+            privacy_audit=privacy,
+            telemetry=telemetry,
+            evidence_hash=compute_evidence_hash({"request_id": request_id, "po_id": None}),
+        )
+        store.append_audit(
+            request_id,
+            project_id,
+            "reconcile_gate_delivery",
+            resp.verdict,
+            resp.confidence,
+            resp.needs_human_review,
+            resp.evidence_hash,
+            resp.model_dump_json(),
+        )
+        return resp
+
+    all_po_lines = store.get_po_lines(project_id)
+    target_po = observation.po_id.upper()
+    po_lines = [r for r in all_po_lines if str(r["po_id"]).upper() == target_po]
+    resolved_po_id = str(po_lines[0]["po_id"]) if po_lines else observation.po_id
+    if not po_lines or not observation.lines or should_escalate_to_human(observation.ocr_quality, 1):
+        handoff_id = f"ho_{uuid.uuid4().hex[:10]}"
+        reason = (
+            f"PO '{resolved_po_id}' not found in {project_id}."
+            if not po_lines
+            else f"PO '{resolved_po_id}' missing delivery lines or OCR quality {observation.ocr_quality:.2f} too low."
+        )
+        store.create_handoff(
+            handoff_id=handoff_id,
+            project_id=project_id,
+            tool="reconcile_gate_delivery",
+            reason=reason,
+            candidates=[],
+        )
+        cites = [
+            Citation(
+                source_type="purchase_order",
+                doc_id=resolved_po_id,
+                ref="PO lookup in project SQLite store",
+            ),
+            *ocr_cites,
+        ]
+        resp = SiteLensResponse(
+            request_id=request_id,
+            tool="reconcile_gate_delivery",
+            project_id=project_id,
+            status="NEEDS_HUMAN_REVIEW",
+            verdict="AMBIGUOUS_HANDOFF",
+            confidence=clamp_confidence(0.4 * observation.ocr_quality),
+            needs_human_review=True,
+            handoff_id=handoff_id,
+            handoff_reason=reason,
+            summary=f"Cannot verify {resolved_po_id} automatically; escalate to receiving clerk.",
+            citations=cites,
+            recommended_actions=[
+                RecommendedAction(
+                    action="HOLD_GATE_BOL_SIGNOFF",
+                    target=receiving_zone,
+                    requires_approval=True,
+                    detail="Verify PO number and delivered quantities manually before signing BOL.",
+                )
+            ],
+            privacy_audit=privacy,
+            telemetry=telemetry,
+            evidence_hash=compute_evidence_hash({"request_id": request_id, "po_id": resolved_po_id}),
+        )
+        store.append_audit(
+            request_id,
+            project_id,
+            "reconcile_gate_delivery",
+            resp.verdict,
+            resp.confidence,
+            resp.needs_human_review,
+            resp.evidence_hash,
+            resp.model_dump_json(),
+        )
+        return resp
+
+    by_tag = {str(r["asset_tag"]).upper(): r for r in po_lines}
+    by_sku = {str(r["sku"]).upper(): r for r in po_lines}
+
+    line_diffs: list[dict[str, Any]] = []
+    discrepancies: list[Discrepancy] = []
+    cites = []
+    has_wrong_item = False
+    has_short = False
+    has_over = False
+
+    # Aggregate split slip rows targeting the same PO line before reconciling
+    aggregated_by_po_row: dict[str, tuple[dict[str, Any], int]] = {}
+    unexpected_lines: list[DeliveredSlipLine] = []
+    for slip_line in observation.lines:
+        matched_row: dict[str, Any] | None = None
+        if slip_line.asset_tag and slip_line.asset_tag.upper() in by_tag:
+            matched_row = by_tag[slip_line.asset_tag.upper()]
+        elif slip_line.sku and slip_line.sku.upper() in by_sku:
+            matched_row = by_sku[slip_line.sku.upper()]
+
+        if matched_row is None:
+            unexpected_lines.append(slip_line)
+        else:
+            row_key = str(matched_row["id"])
+            prev_qty = aggregated_by_po_row[row_key][1] if row_key in aggregated_by_po_row else 0
+            aggregated_by_po_row[row_key] = (matched_row, prev_qty + slip_line.delivered_qty)
+
+    for slip_line in unexpected_lines:
+        has_wrong_item = True
+        discrepancies.append(
+            Discrepancy(
+                code="WRONG_OR_UNEXPECTED_ITEM",
+                severity="HIGH",
+                observed=f"{slip_line.asset_tag or slip_line.sku} qty={slip_line.delivered_qty}",
+                expected=f"Items listed on {resolved_po_id}",
+                estimated_rework_risk="Unordered material accepted at gate",
+            )
+        )
+        line_diffs.append(
+            {
+                "entity_type": "delivery_line",
+                "po_id": resolved_po_id,
+                "po_line": None,
+                "asset_tag": slip_line.asset_tag or slip_line.sku,
+                "ordered_qty": 0,
+                "previously_received_qty": 0,
+                "delivered_qty": slip_line.delivered_qty,
+                "variance": slip_line.delivered_qty,
+                "line_status": "UNEXPECTED_ITEM",
+            }
+        )
+
+    for matched_row, total_delivered in aggregated_by_po_row.values():
+        remaining, variance, l_status = reconcile_line_quantities(
+            int(matched_row["ordered_qty"]),
+            int(matched_row["previously_received_qty"]),
+            total_delivered,
+        )
+        cites.append(
+            Citation(
+                source_type="purchase_order",
+                doc_id=resolved_po_id,
+                ref=(
+                    f"Line {matched_row['line_number']} ({matched_row['asset_tag']}: "
+                    f"open={remaining}, delivered={total_delivered})"
+                ),
+            )
+        )
+        line_diffs.append(
+            {
+                "entity_type": "delivery_line",
+                "po_id": resolved_po_id,
+                "po_line": matched_row["line_number"],
+                "asset_tag": matched_row["asset_tag"],
