@@ -1,0 +1,7 @@
+{
+  "project_id": "PROJ-HORIZON-DC1",
+  "name": "Project Horizon — 12MW Tier-III Data Center",
+  "location": "Navi Mumbai, Maharashtra (Synthetic Site)",
+  "currency": "USD",
+  "standards": ["CSI MasterFormat 2020", "UL 891", "NFPA 110"]
+}
