@@ -99,3 +99,121 @@ def _run_rapidocr(image_bytes: bytes) -> tuple[list[str], list[str], float]:
     for item in result:
         box, txt, conf = item[0], str(item[1]).strip(), float(item[2])
         if not txt:
+            continue
+        xs = [int(pt[0]) for pt in box]
+        ys = [int(pt[1]) for pt in box]
+        bbox = [min(xs), min(ys), max(xs), max(ys)]
+        texts.append(txt)
+        bboxes.append(f"bbox {bbox}: '{txt}' (ocr={conf:.2f})")
+        scores.append(conf)
+
+    mean_conf = sum(scores) / len(scores) if scores else 0.0
+    return texts, bboxes, mean_conf
+
+
+def _maybe_gemini_vision(
+    settings: Settings, sanitized_bytes: bytes, prompt: str
+) -> tuple[dict[str, Any] | None, int, int]:
+    """Optional Gemini multimodal extraction in hybrid mode; fails open to local OCR."""
+    if settings.mode != "hybrid" or not settings.gemini_api_key:
+        return None, 0, 0
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=settings.gemini_api_key)
+        resp = client.models.generate_content(
+            model=settings.gemini_vision_model,
+            contents=types.Content(
+                parts=[
+                    types.Part.from_bytes(data=sanitized_bytes, mime_type="image/png"),
+                    types.Part.from_text(text=prompt),
+                ]
+            ),
+            config=types.GenerateContentConfig(response_mime_type="application/json"),
+        )
+        raw_text = resp.text or "{}"
+        parsed = json.loads(raw_text)
+        usage = getattr(resp, "usage_metadata", None)
+        in_tok = int(getattr(usage, "prompt_token_count", 0) or 0)
+        out_tok = int(getattr(usage, "candidates_token_count", 0) or 0)
+        return parsed if isinstance(parsed, dict) else None, in_tok, out_tok
+    except Exception as exc:
+        logger.warning("Gemini vision extraction failed; falling back to RapidOCR: %s", exc)
+        return None, 0, 0
+
+
+def extract_equipment_observation(
+    settings: Settings,
+    *,
+    image_path_or_b64: str,
+    observed_zone_hint: str | None = None,
+    qr_text: str | None = None,
+) -> EquipmentObservation:
+    """Sanitize image, run RapidOCR (+ optional Gemini Vision), and parse equipment fields."""
+    raw_bytes, source_label = load_input_bytes(
+        image_path_or_b64,
+        fixtures_root=settings.data_dir / "fixtures",
+    )
+    sanitized = sanitize_image_bytes(raw_bytes)
+    texts, bboxes, mean_conf = _run_rapidocr(sanitized.sanitized_bytes)
+
+    combined = "\n".join(texts)
+    if qr_text:
+        combined = f"{combined}\n{qr_text}"
+
+    models_used = ["rapidocr-en-v4"]
+    in_tok = 0
+    out_tok = 0
+    gemini_data, in_tok, out_tok = _maybe_gemini_vision(
+        settings,
+        sanitized.sanitized_bytes,
+        (
+            "Extract JSON keys {asset_tag, serial, model, observed_zone_id, observed_voltage} "
+            "from this construction equipment nameplate. Return null for any unreadable field."
+        ),
+    )
+    if gemini_data is not None:
+        models_used.insert(0, settings.gemini_vision_model)
+
+    # Parse deterministic regexes over OCR lines
+    tag_m = _TAG_RE.search(combined)
+    serial_m = _SERIAL_RE.search(combined)
+    model_m = _MODEL_RE.search(combined)
+    volt_m = _VOLT_RE.search(combined)
+    zone_m = _ZONE_RE.search(combined)
+
+    asset_tag_raw = _as_clean_str(gemini_data.get("asset_tag")) if gemini_data else None
+    asset_tag = (asset_tag_raw.upper() if asset_tag_raw else None) or (tag_m.group(1).upper() if tag_m else None)
+    serial_raw = _as_clean_str(gemini_data.get("serial")) if gemini_data else None
+    serial = (serial_raw.upper() if serial_raw else None) or (serial_m.group(1).upper() if serial_m else None)
+    model_val = (_as_clean_str(gemini_data.get("model")) if gemini_data else None) or (
+        model_m.group(1).strip() if model_m else None
+    )
+    if model_val and "?" in model_val:
+        model_val = None
+
+    volt_raw = _as_clean_str(gemini_data.get("observed_voltage")) if gemini_data else None
+    if volt_raw:
+        gv = _VOLT_RE.search(volt_raw)
+        voltage: str | None = (
+            gv.group(1).replace(" ", "").upper() if gv else re.sub(r"[^A-Z0-9/]", "", volt_raw.upper())
+        )
+    else:
+        voltage = volt_m.group(1).replace(" ", "").upper() if volt_m else None
+    zone_raw = _as_clean_str(gemini_data.get("observed_zone_id")) if gemini_data else None
+    zone_val = (
+        _as_clean_str(observed_zone_hint)
+        or (zone_raw.upper() if zone_raw else None)
+        or (zone_m.group(1).upper() if zone_m else None)
+    )
+
+    # Penalize OCR quality if image has glare placeholders or very little legible text
+    ocr_quality = mean_conf if texts else 0.2
+    if "????" in combined or "****" in combined or "UNREADABLE" in combined.upper():
+        ocr_quality = min(ocr_quality, 0.42)
+    elif not asset_tag and not serial:
+        ocr_quality = min(ocr_quality, 0.48)
+    elif not tag_m and not serial_m and gemini_data is not None:
+        # Local OCR extracted neither tag nor serial; cap certainty if relied on VLM only
+        ocr_quality = min(ocr_quality, 0.85)
