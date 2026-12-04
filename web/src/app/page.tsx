@@ -161,3 +161,198 @@ function SpatialTraceSchematic() {
           {/* Observed Vermilion Pin */}
           <rect x="61" y="75" width="14" height="14" fill="rgba(184, 51, 10, 0.25)" stroke="#f06a3d" strokeWidth="1" />
           <rect x="65" y="79" width="6" height="6" fill="#f06a3d" />
+          <rect x="86" y="71" width="84" height="22" fill="#b8330a" />
+          <text
+            x="93"
+            y="85.5"
+            fill="#ffffff"
+            fontSize="9"
+            fontWeight="700"
+          >
+            CH-4B FOUND
+          </text>
+
+          {/* Elevation Delta Vector */}
+          <path
+            d="M 206 66 L 274 66"
+            stroke="#f06a3d"
+            strokeWidth="1.75"
+            strokeDasharray="4 3"
+          />
+          <polygon points="272,61 280,66 272,71" fill="#f06a3d" />
+          <rect x="210" y="40" width="60" height="18" fill="#111111" stroke="#f06a3d" strokeWidth="1" />
+          <text
+            x="240"
+            y="52"
+            textAnchor="middle"
+            fill="#f06a3d"
+            fontSize="9"
+            fontWeight="700"
+          >
+            +1 FLOOR
+          </text>
+
+          {/* Sheet M-401 (Specified) */}
+          <rect
+            x="284"
+            y="6"
+            width="190"
+            height="120"
+            fill="#181817"
+            stroke="#a8a69e"
+            strokeWidth="1.2"
+          />
+          <text
+            x="294"
+            y="24"
+            fill="#ffffff"
+            fontSize="9.5"
+            fontWeight="700"
+          >
+            SHEET M-401 / LEVEL 4
+          </text>
+          <rect
+            x="298"
+            y="36"
+            width="162"
+            height="74"
+            fill="none"
+            stroke="#595750"
+            strokeDasharray="3 3"
+            strokeWidth="1"
+          />
+          <line x1="398" y1="36" x2="398" y2="110" stroke="#2e2e2b" strokeWidth="1" />
+          <line x1="298" y1="68" x2="460" y2="68" stroke="#2e2e2b" strokeWidth="1" />
+          <text x="304" y="49" fill="#a8a69e" fontSize="9.5">
+            GRID C4 / L4-PENTHOUSE-N
+          </text>
+          {/* Specified Monochrome Reticle */}
+          <rect
+            x="404"
+            y="68"
+            width="16"
+            height="16"
+            fill="rgba(255, 255, 255, 0.1)"
+            stroke="#ffffff"
+            strokeWidth="1.2"
+            strokeDasharray="3 2"
+          />
+          <rect x="409" y="73" width="6" height="6" fill="#ffffff" />
+          <rect x="304" y="68" width="84" height="22" fill="#111111" stroke="#ffffff" strokeWidth="1" />
+          <text
+            x="311"
+            y="82.5"
+            fill="#ffffff"
+            fontSize="9"
+            fontWeight="700"
+          >
+            SPECIFIED
+          </text>
+        </svg>
+
+      {/* Side-by-side spatial delta strip */}
+      <dl className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-sl-cmd-border border-t border-sl-cmd-border pt-2.5 text-xs">
+        <div className="py-1 sm:pr-3 space-y-0.5">
+          <dt className="text-xs text-sl-cmd-mute">Observed on site</dt>
+          <dd className="font-semibold text-sl-brand-bright tabular-figures">
+            L3-PLANT-302 / M-301 B3
+          </dd>
+        </div>
+        <div className="py-1 sm:pl-3 space-y-0.5">
+          <dt className="text-xs text-sl-cmd-mute">Specified on drawing</dt>
+          <dd className="font-semibold text-white tabular-figures">
+            L4-PENTHOUSE-N / M-401 C4
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+export default function SiteLensLandingPage() {
+  const [overview, setOverview] = useState<ProjectOverview | null>(null);
+  const [trigger, setTrigger] = useState<{ scenarioId: string; nonce: number } | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [activeStageIdx, setActiveStageIdx] = useState<number>(2);
+  const shouldReduceMotion = useReducedMotion();
+
+  function scrollBehaviorPref(): ScrollBehavior {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return "auto";
+    }
+    return "smooth";
+  }
+
+  function jumpToScenario(scenarioId: string) {
+    setTrigger((prev) => ({ scenarioId, nonce: (prev?.nonce ?? 0) + 1 }));
+    if (typeof document !== "undefined") {
+      document.getElementById("workbench")?.scrollIntoView({ behavior: scrollBehaviorPref() });
+    }
+  }
+
+  const openHandoffs = overview?.open_handoffs.length ?? 0;
+  const navMeta = overview
+    ? `${overview.po_lines.length} PO lines / ${openHandoffs} open`
+    : "Local / Amber MCP";
+
+  const activeStage = PIPELINE_STAGES[activeStageIdx] ?? PIPELINE_STAGES[0];
+
+  return (
+    <div className="min-h-screen bg-sl-canvas text-sl-ink flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 bg-sl-brand text-white px-4 py-2 text-xs font-semibold rounded-none"
+      >
+        Skip to main content
+      </a>
+
+      <NavBar
+        items={[
+          { label: "Workbench", href: "#workbench" },
+          { label: "Workflows", href: "#specification" },
+          { label: "Guarantees", href: "#architecture" },
+          { label: "FAQ", href: "#faq" },
+        ]}
+        meta={navMeta}
+        liveDot={Boolean(overview)}
+      />
+
+      <main id="main-content" className="flex-1 min-w-0">
+        {/* Flat Obsidian Broadsheet Opening Plate */}
+        <section className="sl-cmd-grid text-white border-b border-sl-cmd-border">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-16 sm:pb-20">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+              {/* Left: Single Roman Display Statement + Single Primary CTA */}
+              <div className="lg:col-span-6 min-w-0 space-y-6">
+                <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-bold tracking-[-0.03em] leading-[1.03] text-white text-balance break-words">
+                  <span className="block">Your site.</span>
+                  <span className="block">Your drawings.</span>
+                  <span className="block">Never guess.</span>
+                </h1>
+
+                <p className="text-base text-sl-cmd-mute leading-relaxed max-w-[46ch]">
+                  Verify equipment placement against drawings, catch gate short-shipments, and
+                  block ungrounded installs.
+                </p>
+
+                <div className="pt-1">
+                  <Button
+                    variant="brand"
+                    size="lg"
+                    onClick={() => {
+                      if (typeof document !== "undefined") {
+                        document
+                          .getElementById("workbench")
+                          ?.scrollIntoView({ behavior: scrollBehaviorPref() });
+                      }
+                    }}
+                  >
+                    Open live workbench
+                  </Button>
+                </div>
+              </div>
+
+              {/* Right: Architectural Trace Proof Specimen */}
