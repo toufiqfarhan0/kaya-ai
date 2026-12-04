@@ -280,3 +280,74 @@ def test_sitewalk_stopwords_delivery_pii_and_inprocess_mcp_tools(
             faces_blurred=0,
             plates_blurred=0,
             mode="local",
+        ),
+        latency_ms=3,
+    )
+    assert deliv.privacy_audit.synthetic_actor_id == "DRIVER-ANON"
+    assert deliv.privacy_audit.pii_redacted is True
+    assert "Rajesh Patel" not in deliv.model_dump_json()
+
+    # In-process calls across all 6 MCP tools
+    projects = mcp_server.list_projects()
+    assert any(p["project_id"] == "PROJ-HORIZON-DC1" for p in projects)
+
+    res_verify = mcp_server.verify_site_equipment("PROJ-HORIZON-DC1", str(DATA_DIR / "fixtures" / "ch4b_room302.png"))
+    jsonschema.validate(instance=res_verify, schema=response_schema)
+    assert res_verify["verdict"] == "WRONG_LOCATION_CRITICAL"
+
+    res_deliv = mcp_server.reconcile_gate_delivery(
+        "PROJ-HORIZON-DC1",
+        str(DATA_DIR / "fixtures" / "po4422_slip_short.png"),
+        "PO-4422",
+        "PM Jane Smith",
+    )
+    jsonschema.validate(instance=res_deliv, schema=response_schema)
+    assert res_deliv["privacy_audit"]["synthetic_actor_id"] == "DRIVER-ANON"
+
+    res_walk = mcp_server.process_site_walk_audio(
+        "PROJ-HORIZON-DC1",
+        json.dumps(
+            [
+                {
+                    "start_ms": 0,
+                    "end_ms": 3000,
+                    "speaker": "SUPT-01",
+                    "text": "Schneider panel on Level 2 missing lug kit.",
+                }
+            ]
+        ),
+    )
+    jsonschema.validate(instance=res_walk, schema=response_schema)
+    assert res_walk["verdict"] == "CONTAINS_AMBIGUITIES_REVIEW"
+    hid = res_walk["handoff_id"]
+    cand_id = res_walk["candidates"][0]["entity_id"]
+
+    res_handoff = mcp_server.resolve_human_handoff(
+        handoff_id=hid,
+        selected_entity_id=cand_id,
+        decision="CONFIRM_ACTION",
+        idempotency_key="mcp-inproc-key-1",
+        reviewer_role="PM Jane Smith",
+        notes="Call Rajesh Patel to confirm",
+    )
+    jsonschema.validate(instance=res_handoff, schema=response_schema)
+    assert res_handoff["verdict"] == "HANDOFF_RESOLVED"
+    assert res_handoff["privacy_audit"]["synthetic_actor_id"] == "PM-01"
+    assert res_handoff["privacy_audit"]["pii_redacted"] is True
+
+    res_loc = mcp_server.locate_material("PROJ-HORIZON-DC1", "CH-4B")
+    assert res_loc["verdict"] == "LOCATED"
+
+    # Error boundary produces valid SiteLensResponse payload
+    err_res = mcp_server.verify_site_equipment("PROJ-HORIZON-DC1", str(REPO_ROOT / ".env"))
+    assert err_res["status"] == "ERROR"
+
+    # Relative DB path resolves against REPO_ROOT cleanly
+    monkeypatch.setenv("SITELENS_DB_PATH", "data/sitelens.db")
+    rel_settings = Settings.from_env()
+    assert rel_settings.db_path == (REPO_ROOT / "data/sitelens.db").resolve()
+
+
+def test_benchmark_runner_passes_all_scenarios() -> None:
+    report = run_benchmark(mode="local")
+    assert report["passed"] == report["total"] == 7
