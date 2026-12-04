@@ -187,3 +187,82 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         media = "audio/wav" if suffix == ".wav" else "image/png"
         return FileResponse(target, media_type=media)
 
+    @app.post("/api/v1/verify-equipment", response_model=SiteLensResponse)
+    def verify_equipment_json(req: VerifyEquipmentRequest) -> SiteLensResponse:
+        _require_project(req.project_id)
+        try:
+            return service.verify_site_equipment(
+                project_id=req.project_id,
+                image_path_or_b64=req.image_path_or_b64,
+                observed_zone_hint=req.observed_zone_hint,
+                qr_text=req.qr_text,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise _value_error_http(exc) from exc
+
+    @app.post("/api/v1/verify-equipment/upload", response_model=SiteLensResponse)
+    async def verify_equipment_upload(
+        file: Annotated[UploadFile, File()],
+        project_id: Annotated[str, Form(min_length=1, max_length=64)] = "PROJ-HORIZON-DC1",
+        observed_zone_hint: Annotated[str | None, Form(max_length=160)] = None,
+        qr_text: Annotated[str | None, Form(max_length=160)] = None,
+    ) -> SiteLensResponse:
+        await run_in_threadpool(_require_project, project_id)
+        raw = await _read_bounded_upload(file, MAX_IMAGE_BYTES, "Image")
+        b64 = f"data:image/png;base64,{base64.b64encode(raw).decode('ascii')}"
+        try:
+            return await run_in_threadpool(
+                service.verify_site_equipment,
+                project_id=project_id,
+                image_path_or_b64=b64,
+                observed_zone_hint=observed_zone_hint,
+                qr_text=qr_text,
+            )
+        except ValueError as exc:
+            raise _value_error_http(exc) from exc
+
+    @app.post("/api/v1/reconcile-delivery", response_model=SiteLensResponse)
+    def reconcile_delivery_json(req: ReconcileDeliveryRequest) -> SiteLensResponse:
+        _require_project(req.project_id)
+        try:
+            return service.reconcile_gate_delivery(
+                project_id=req.project_id,
+                slip_image_path_or_b64=req.slip_image_path_or_b64,
+                po_number_hint=req.po_number_hint,
+                driver_id=req.driver_id,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise _value_error_http(exc) from exc
+
+    @app.post("/api/v1/reconcile-delivery/upload", response_model=SiteLensResponse)
+    async def reconcile_delivery_upload(
+        file: Annotated[UploadFile, File()],
+        project_id: Annotated[str, Form(min_length=1, max_length=64)] = "PROJ-HORIZON-DC1",
+        po_number_hint: Annotated[str | None, Form(max_length=160)] = None,
+        driver_id: Annotated[str, Form(max_length=120)] = "DRIVER-ANON",
+    ) -> SiteLensResponse:
+        await run_in_threadpool(_require_project, project_id)
+        raw = await _read_bounded_upload(file, MAX_IMAGE_BYTES, "Image")
+        b64 = f"data:image/png;base64,{base64.b64encode(raw).decode('ascii')}"
+        try:
+            return await run_in_threadpool(
+                service.reconcile_gate_delivery,
+                project_id=project_id,
+                slip_image_path_or_b64=b64,
+                po_number_hint=po_number_hint,
+                driver_id=driver_id,
+            )
+        except ValueError as exc:
+            raise _value_error_http(exc) from exc
+
+    @app.post("/api/v1/process-site-walk", response_model=SiteLensResponse)
+    def process_site_walk_json(req: SiteWalkAudioRequest) -> SiteLensResponse:
+        _require_project(req.project_id)
+        try:
+            return service.process_site_walk_audio(
+                project_id=req.project_id,
+                audio_path_or_b64=req.audio_path_or_b64,
