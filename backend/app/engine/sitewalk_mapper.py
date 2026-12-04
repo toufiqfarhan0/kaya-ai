@@ -120,3 +120,146 @@ def map_site_walk(
             verdict="NO_SYSTEM_ENTITIES_FOUND",
             confidence=0.2,
             needs_human_review=True,
+            handoff_reason="Project missing or no audio segments extracted.",
+            summary="No actionable construction entities detected in audio.",
+            citations=[
+                Citation(
+                    source_type="audio_segment",
+                    doc_id=observation.source_label,
+                    ref="Empty or unrecognized audio transcript",
+                )
+            ],
+            privacy_audit=PrivacyAudit(
+                pii_redacted=clean_speaker.pii_redacted,
+                person_tracking_disabled=True,
+                synthetic_actor_id=clean_speaker.clean_text,
+            ),
+            telemetry=telemetry,
+            evidence_hash=compute_evidence_hash({"request_id": request_id, "segments": 0}),
+        )
+
+    po_lines = store.get_po_lines(project_id)
+    activities = store.get_schedule_activities(project_id)
+
+    matched_entities: list[dict[str, Any]] = []
+    discrepancies: list[Discrepancy] = []
+    citations: list[Citation] = []
+    actions: list[RecommendedAction] = []
+    ambiguous_candidates: list[CandidateOption] = []
+    ambiguous_seen_ids: set[str] = set()
+    pii_was_redacted = clean_speaker.pii_redacted
+
+    for seg in observation.segments:
+        seg_speaker_clean = sanitize_actor_id(seg.speaker, default_role=clean_speaker.clean_text)
+        scrubbed = scrub_pii_text(seg.text, default_role=seg_speaker_clean.clean_text)
+        pii_was_redacted = pii_was_redacted or seg_speaker_clean.pii_redacted or scrubbed.pii_redacted
+        text = scrubbed.clean_text
+        upper = text.upper()
+        ts_ref = _fmt_ts(seg.start_ms, seg.end_ms)
+
+        citations.append(
+            Citation(
+                source_type="audio_segment",
+                doc_id=observation.source_label,
+                ref=f'{ts_ref} ({seg_speaker_clean.clean_text}): "{text}"',
+            )
+        )
+
+        # Direct boundary-safe tag or activity ID mentions
+        seg_po_hits = [r for r in po_lines if _has_token(str(r["asset_tag"]).upper(), upper)]
+        seg_act_hits = [a for a in activities if _has_token(str(a["activity_id"]).upper(), upper)]
+
+        slip_m = _DAY_SLIP_RE.search(text)
+        early_m = _DAY_EARLY_RE.search(text)
+        slip_days = _parse_day_count((slip_m.group(1) or slip_m.group(2)) if slip_m else "0")
+        early_token = (early_m.group(1) or early_m.group(2)) if early_m else None
+        early_days = (_parse_day_count(early_token) if early_token else 1) if early_m else 0
+
+        for act in seg_act_hits:
+            delta = slip_days if slip_m else (-early_days if early_m else 0)
+            citations.append(
+                Citation(
+                    source_type="schedule",
+                    doc_id=str(act["activity_id"]),
+                    ref=f"{act['title']} (float={act['float_days']}d)",
+                )
+            )
+            matched_entities.append(
+                {
+                    "entity_type": "schedule_activity",
+                    "activity_id": act["activity_id"],
+                    "title": act["title"],
+                    "timestamp": ts_ref,
+                    "delta_days": delta,
+                }
+            )
+            if delta > 0:
+                discrepancies.append(
+                    Discrepancy(
+                        code="SCHEDULE_SLIP_REPORTED",
+                        severity="CRITICAL" if delta > int(act["float_days"]) else "HIGH",
+                        observed=f"+{delta}d slip reported at {ts_ref}",
+                        expected=f"Planned finish {act['planned_finish']} (float {act['float_days']}d)",
+                        estimated_rework_risk=(
+                            f"Negative float threatens schedule activity {act['activity_id']} ({act['zone_id']})"
+                        ),
+                    )
+                )
+                actions.append(
+                    RecommendedAction(
+                        action="PROPOSE_SCHEDULE_UPDATE",
+                        target=str(act["activity_id"]),
+                        requires_approval=True,
+                        detail=f"Update {act['activity_id']} by +{delta} days per {ts_ref}.",
+                    )
+                )
+
+        for po in seg_po_hits:
+            citations.append(
+                Citation(
+                    source_type="purchase_order",
+                    doc_id=str(po["po_id"]),
+                    ref=f"Line {po['line_number']} ({po['asset_tag']})",
+                )
+            )
+            matched_entities.append(
+                {
+                    "entity_type": "po_line",
+                    "id": po["id"],
+                    "asset_tag": po["asset_tag"],
+                    "po_id": po["po_id"],
+                    "timestamp": ts_ref,
+                    "note": text,
+                }
+            )
+            if early_m:
+                actions.append(
+                    RecommendedAction(
+                        action="LOG_SITE_READINESS",
+                        target=str(po["asset_tag"]),
+                        requires_approval=True,
+                        detail=f"Site ready early per {ts_ref}: {text}",
+                    )
+                )
+
+        # Dynamic ambiguity detection: vendor or zone mention matching >= 2 PO items with no direct asset_tag
+        if not seg_po_hits:
+            candidate_group: list[dict[str, Any]] = []
+            if "SCHNEIDER" in upper and ("PANEL" in upper or "LEVEL 2" in upper):
+                candidate_group = [
+                    r
+                    for r in po_lines
+                    if "SCHNEIDER" in str(r["vendor"]).upper()
+                    and "PANEL" in str(r["model"]).upper()
+                    and "L2" in str(r["expected_zone_id"]).upper()
+                ]
+            else:
+                stop_words = {
+                    "MISSING",
+                    "LEVEL",
+                    "WAITING",
+                    "PANEL",
+                    "FLOOR",
+                    "CHECK",
+                    "ROOM",
+                    "AREA",
