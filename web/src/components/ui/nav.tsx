@@ -25,7 +25,7 @@ export function NavBar({ items, activePath = "/", className }: NavBarProps) {
         <Link
           href="/"
           aria-label="SiteLens home"
-          className="flex items-center gap-2.5 shrink-0 group min-h-[36px] pr-2"
+          className="flex items-center gap-2.5 shrink-0 group min-h-[44px] pr-2"
         >
           <span
             aria-hidden="true"
@@ -47,7 +47,7 @@ export function NavBar({ items, activePath = "/", className }: NavBarProps) {
                   href={item.href}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "whitespace-nowrap py-1.5 hover:text-sl-ink hover:underline transition-colors duration-150",
+                    "whitespace-nowrap min-h-[44px] inline-flex items-center px-1 hover:text-sl-ink hover:underline transition-colors duration-150",
                     isActive ? "text-sl-brand font-semibold underline" : ""
                   )}
                 >
@@ -61,7 +61,7 @@ export function NavBar({ items, activePath = "/", className }: NavBarProps) {
             href="/workbench"
             aria-current={activePath === "/workbench" ? "page" : undefined}
             className={cn(
-              "inline-flex items-center justify-center min-h-[42px] px-4 py-2 text-sm font-medium whitespace-nowrap",
+              "inline-flex items-center justify-center min-h-[44px] px-4 py-2 text-sm font-medium whitespace-nowrap",
               activePath === "/workbench" ? "co-btn-ink" : "co-btn-card"
             )}
           >
@@ -83,7 +83,7 @@ export function NavBar({ items, activePath = "/", className }: NavBarProps) {
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "whitespace-nowrap min-h-[36px] inline-flex items-center px-1 hover:text-sl-ink hover:underline transition-colors duration-150",
+                "whitespace-nowrap min-h-[44px] inline-flex items-center px-2 hover:text-sl-ink hover:underline transition-colors duration-150",
                 isActive ? "text-sl-brand font-semibold underline" : ""
               )}
             >

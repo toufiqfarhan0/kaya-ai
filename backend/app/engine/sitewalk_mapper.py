@@ -10,6 +10,7 @@ from typing import Any
 from app.config import estimate_cost_usd
 from app.db.store import SiteLensStore
 from app.engine.confidence import compute_evidence_hash
+from app.engine.spatial_checker import resolve_zone_id
 from app.models.schemas import (
     CandidateOption,
     Citation,
@@ -46,6 +47,65 @@ _DAY_EARLY_RE = re.compile(
     r"\b(?:(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+days?\s+(?:early|ahead(?:\s+of\s+schedule)?)"
     r"|(?:early|ahead(?:\s+of\s+schedule)?)\s*(?:by\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)?\s*days?)\b",
     re.IGNORECASE,
+)
+_DECISION_RE = re.compile(
+    r"\b(decided|approved|hold|rerouted?|relocated?|expedited?)\b",
+    re.IGNORECASE,
+)
+_DECISION_ACTION_MAP: dict[str, tuple[str, bool]] = {
+    "decided": ("LOG_FIELD_DECISION", True),
+    "approved": ("RECORD_FIELD_APPROVAL", False),
+    "hold": ("FIELD_HOLD_REQUESTED", True),
+    "reroute": ("FIELD_REROUTE_REQUESTED", True),
+    "rerouted": ("FIELD_REROUTE_REQUESTED", True),
+    "relocate": ("FIELD_RELOCATE_REQUESTED", True),
+    "relocated": ("FIELD_RELOCATE_REQUESTED", True),
+    "expedite": ("FIELD_EXPEDITE_REQUESTED", True),
+    "expedited": ("FIELD_EXPEDITE_REQUESTED", True),
+}
+_DISTINCTIVE_EQUIP_KW = frozenset(
+    {
+        "CHILLER",
+        "SWITCHBOARD",
+        "GENERATOR",
+        "PANELBOARD",
+        "TRANSFORMER",
+        "BOILER",
+        "DUCTWORK",
+        "HANGERS",
+        "HANGER",
+        "PUMP",
+        "TRANE",
+        "CATERPILLAR",
+        "SIEMENS",
+        "EATON",
+        "GRUNDFOS",
+        "CGAM",
+        "QED",
+    }
+)
+_TITLE_STOPWORDS = frozenset(
+    {
+        "LEVEL",
+        "ROOM",
+        "AREA",
+        "NORTH",
+        "SOUTH",
+        "EAST",
+        "WEST",
+        "AND",
+        "THE",
+        "FOR",
+        "WITH",
+        "SET",
+        "PAD",
+        "PANEL",
+        "PANELBOARDS",
+        "WORK",
+        "CHECK",
+        "STATUS",
+        "UPDATE",
+    }
 )
 
 
@@ -112,23 +172,53 @@ def map_site_walk(
     )
 
     if not store.project_exists(project_id) or not observation.segments:
+        proj_ok = store.project_exists(project_id)
+        is_local_wav = proj_ok and observation.mode == "local" and observation.source_label.lower().endswith(".wav")
+        reason = (
+            "Uploaded WAV audio validated in local offline mode, but no .segments.json sidecar was found. "
+            "Enable hybrid mode (GEMINI_API_KEY) for live WAV transcription or submit a JSON transcript."
+            if is_local_wav
+            else "Project missing or no audio segments extracted."
+        )
+        summary = (
+            f"Audio '{observation.source_label}' validated in local offline mode; no transcript sidecar was found. "
+            "Enable hybrid mode (GEMINI_API_KEY) or submit JSON transcript segments to extract actions."
+            if is_local_wav
+            else "No actionable construction entities detected in audio."
+        )
         return SiteLensResponse(
             request_id=request_id,
             tool="process_site_walk_audio",
             project_id=project_id,
-            status="NO_MATCH",
+            status="NEEDS_HUMAN_REVIEW" if is_local_wav else "NO_MATCH",
             verdict="NO_SYSTEM_ENTITIES_FOUND",
             confidence=0.2,
             needs_human_review=True,
-            handoff_reason="Project missing or no audio segments extracted.",
-            summary="No actionable construction entities detected in audio.",
+            handoff_reason=reason,
+            summary=summary,
             citations=[
                 Citation(
                     source_type="audio_segment",
                     doc_id=observation.source_label,
-                    ref="Empty or unrecognized audio transcript",
+                    ref=(
+                        "Local WAV validated without .segments.json sidecar"
+                        if is_local_wav
+                        else "Empty or unrecognized audio transcript"
+                    ),
                 )
             ],
+            recommended_actions=(
+                [
+                    RecommendedAction(
+                        action="PROVIDE_TRANSCRIPT_OR_HYBRID_MODE",
+                        target=observation.source_label,
+                        requires_approval=False,
+                        detail="Set SITELENS_MODE=hybrid with GEMINI_API_KEY or submit JSON transcript segments.",
+                    )
+                ]
+                if is_local_wav
+                else []
+            ),
             privacy_audit=PrivacyAudit(
                 pii_redacted=clean_speaker.pii_redacted,
                 person_tracking_disabled=True,
@@ -140,6 +230,8 @@ def map_site_walk(
 
     po_lines = store.get_po_lines(project_id)
     activities = store.get_schedule_activities(project_id)
+    zones = store.get_zones(project_id)
+    zone_by_id = {str(z["zone_id"]): z for z in zones}
 
     matched_entities: list[dict[str, Any]] = []
     discrepancies: list[Discrepancy] = []
@@ -165,9 +257,64 @@ def map_site_walk(
             )
         )
 
-        # Direct boundary-safe tag or activity ID mentions
-        seg_po_hits = [r for r in po_lines if _has_token(str(r["asset_tag"]).upper(), upper)]
+        # Direct boundary-safe tag/SKU/serial or activity ID/title mentions
+        seg_po_hits = [
+            r
+            for r in po_lines
+            if _has_token(str(r["asset_tag"]).upper(), upper)
+            or _has_token(str(r.get("sku", "")).upper(), upper)
+            or (
+                str(r.get("serial", "")).upper() != "SN-TBD"
+                and _has_token(str(r.get("serial", "")).upper(), upper)
+            )
+        ]
         seg_act_hits = [a for a in activities if _has_token(str(a["activity_id"]).upper(), upper)]
+        seen_act_ids = {str(a["activity_id"]) for a in seg_act_hits}
+        for act in activities:
+            aid = str(act["activity_id"])
+            if aid in seen_act_ids:
+                continue
+            title_upper = str(act.get("title", "")).upper()
+            title_tokens = {
+                tok for tok in re.findall(r"[A-Z0-9-]{3,}", title_upper) if tok not in _TITLE_STOPWORDS
+            }
+            matched_title_tokens = [tok for tok in title_tokens if _has_token(tok, upper)]
+            if (len(title_upper) >= 8 and title_upper in upper) or len(matched_title_tokens) >= 2:
+                seg_act_hits.append(act)
+                seen_act_ids.add(aid)
+
+        # Spoken zone names & room numbers
+        seg_zone_id = resolve_zone_id(zones, text)
+        if seg_zone_id is None:
+            room_m = re.search(r"\bROOM\s+([A-Z0-9-]{2,10})\b", upper)
+            if room_m:
+                room_tok = room_m.group(1)
+                room_matches = [
+                    z
+                    for z in zones
+                    if _has_token(room_tok, str(z.get("name", "")).upper())
+                    or _has_token(room_tok, str(z["zone_id"]).upper())
+                ]
+                if len(room_matches) == 1:
+                    seg_zone_id = str(room_matches[0]["zone_id"])
+        if seg_zone_id is not None and seg_zone_id in zone_by_id:
+            z_obj = zone_by_id[seg_zone_id]
+            matched_entities.append(
+                {
+                    "entity_type": "zone",
+                    "zone_id": seg_zone_id,
+                    "zone_name": z_obj["name"],
+                    "timestamp": ts_ref,
+                }
+            )
+            citations.append(
+                Citation(
+                    source_type="drawing",
+                    doc_id=str(z_obj["sheet"]),
+                    ref=f"{z_obj['zone_id']} ({z_obj['name']}, Grid {z_obj['grid']}) at {ts_ref}",
+                    url_or_path=str(z_obj["svg_file"]),
+                )
+            )
 
         slip_m = _DAY_SLIP_RE.search(text)
         early_m = _DAY_EARLY_RE.search(text)
@@ -242,7 +389,7 @@ def map_site_walk(
                     )
                 )
 
-        # Dynamic ambiguity detection: vendor or zone mention matching >= 2 PO items with no direct asset_tag
+        # Dynamic ambiguity detection & equipment keyword matching when no direct asset_tag/SKU hit
         if not seg_po_hits:
             candidate_group: list[dict[str, Any]] = []
             if "SCHNEIDER" in upper and ("PANEL" in upper or "LEVEL 2" in upper):
@@ -265,6 +412,8 @@ def map_site_walk(
                     "AREA",
                     "NORTH",
                     "SOUTH",
+                    "EAST",
+                    "WEST",
                     "SYSTEM",
                     "EQUIPMENT",
                     "STATUS",
@@ -274,19 +423,86 @@ def map_site_walk(
                     "TOMORROW",
                     "EARLY",
                     "LATE",
+                    "HERE",
+                    "THERE",
+                    "WITH",
+                    "FROM",
+                    "THAT",
+                    "THIS",
+                    "WILL",
+                    "BEEN",
+                    "HAVE",
+                    "WERE",
+                    "READY",
+                    "AHEAD",
+                    "SCHEDULE",
+                    "DAYS",
+                    "WEEK",
+                    "NOTE",
+                    "HOLD",
+                    "APPROVED",
+                    "DECIDED",
+                    "REROUTE",
+                    "REROUTED",
+                    "RELOCATE",
+                    "RELOCATED",
+                    "EXPEDITE",
+                    "EXPEDITED",
+                    "NEED",
+                    "NEEDS",
+                    "NEEDED",
+                    "ABOUT",
+                    "INTO",
+                    "ONTO",
+                    "BEFORE",
+                    "AFTER",
+                    "WAIT",
+                    "SITE",
+                    "WALK",
+                    "WORK",
+                    "CREW",
+                    "TEAM",
                 }
-                words = {w for w in re.findall(r"[A-Z]{4,}", upper) if w not in stop_words}
+                words = {w for w in re.findall(r"[A-Z0-9-]{4,}", upper) if w not in stop_words}
                 if words:
                     vendor_or_desc = [
                         r
                         for r in po_lines
                         if any(
-                            w in str(r.get("vendor", "")).upper() or w in str(r.get("description", "")).upper()
+                            w in str(r.get("vendor", "")).upper()
+                            or w in str(r.get("model", "")).upper()
+                            or w in str(r.get("description", "")).upper()
                             for w in words
                         )
                     ]
                     if len(vendor_or_desc) >= 2:
                         candidate_group = vendor_or_desc
+                    elif len(vendor_or_desc) == 1:
+                        only_po = vendor_or_desc[0]
+                        po_haystack = (
+                            f"{only_po.get('vendor', '')} {only_po.get('model', '')} "
+                            f"{only_po.get('description', '')}"
+                        ).upper()
+                        matched_kw = [w for w in words if w in po_haystack]
+                        if len(matched_kw) >= 2 or any(w in _DISTINCTIVE_EQUIP_KW for w in matched_kw):
+                            seg_po_hits.append(only_po)
+                            citations.append(
+                                Citation(
+                                    source_type="purchase_order",
+                                    doc_id=str(only_po["po_id"]),
+                                    ref=f"Line {only_po['line_number']} ({only_po['asset_tag']})",
+                                )
+                            )
+                            matched_entities.append(
+                                {
+                                    "entity_type": "po_line",
+                                    "id": only_po["id"],
+                                    "asset_tag": only_po["asset_tag"],
+                                    "po_id": only_po["po_id"],
+                                    "timestamp": ts_ref,
+                                    "note": text,
+                                }
+                            )
 
             if len(candidate_group) >= 2:
                 tags_preview = " or ".join(str(p["asset_tag"]) for p in candidate_group[:3])
@@ -320,6 +536,42 @@ def map_site_walk(
                     )
                 )
 
+        # Extract explicit field decisions / commitments
+        seen_decisions: set[str] = set()
+        for dec_m in _DECISION_RE.finditer(text):
+            kw = dec_m.group(1).lower()
+            action_name, req_approval = _DECISION_ACTION_MAP[kw]
+            if action_name in seen_decisions:
+                continue
+            seen_decisions.add(action_name)
+            dec_target = (
+                str(seg_po_hits[0]["asset_tag"])
+                if seg_po_hits
+                else (
+                    str(seg_act_hits[0]["activity_id"])
+                    if seg_act_hits
+                    else (seg_zone_id or observation.source_label)
+                )
+            )
+            matched_entities.append(
+                {
+                    "entity_type": "field_decision",
+                    "decision_keyword": kw,
+                    "target": dec_target,
+                    "speaker": seg_speaker_clean.clean_text,
+                    "timestamp": ts_ref,
+                    "statement": text,
+                }
+            )
+            actions.append(
+                RecommendedAction(
+                    action=action_name,
+                    target=dec_target,
+                    requires_approval=req_approval,
+                    detail=f"{ts_ref} ({seg_speaker_clean.clean_text}): {text}",
+                )
+            )
+
     handoff_id: str | None = None
     if ambiguous_candidates:
         handoff_id = f"ho_{uuid.uuid4().hex[:10]}"
@@ -348,7 +600,7 @@ def map_site_walk(
         )
         summary = (
             f"Extracted {len(matched_entities)} verified site-walk updates and flagged "
-            f"1 ambiguous reference ({', '.join(c.entity_id for c in ambiguous_candidates)}) for human choice."
+            f"1 ambiguous reference ({candidate_tags}) for human choice."
         )
     elif matched_entities:
         verdict = "ACTIONS_EXTRACTED"

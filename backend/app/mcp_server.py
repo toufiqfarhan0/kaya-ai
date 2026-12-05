@@ -32,6 +32,15 @@ mcp = MCPServer(
 
 _service: SiteLensService | None = None
 _service_lock = threading.Lock()
+_MCP_BOUNDARY_ERRORS = (
+    sqlite3.Error,
+    OSError,
+    RuntimeError,
+    FileNotFoundError,
+    ValueError,
+    KeyError,
+    ValidationError,
+)
 
 
 def _get_service() -> SiteLensService:
@@ -77,7 +86,7 @@ def verify_site_equipment(
             qr_text=qr_text,
         )
         return resp.model_dump()
-    except (FileNotFoundError, ValueError, KeyError) as exc:
+    except _MCP_BOUNDARY_ERRORS as exc:
         return _mcp_error_response("verify_site_equipment", project_id, exc)
 
 
@@ -97,7 +106,7 @@ def reconcile_gate_delivery(
             driver_id=driver_id,
         )
         return resp.model_dump()
-    except (FileNotFoundError, ValueError, KeyError) as exc:
+    except _MCP_BOUNDARY_ERRORS as exc:
         return _mcp_error_response("reconcile_gate_delivery", project_id, exc)
 
 
@@ -115,7 +124,7 @@ def process_site_walk_audio(
             speaker_role=speaker_role,
         )
         return resp.model_dump()
-    except (FileNotFoundError, ValueError, KeyError) as exc:
+    except _MCP_BOUNDARY_ERRORS as exc:
         return _mcp_error_response("process_site_walk_audio", project_id, exc)
 
 
@@ -128,7 +137,7 @@ def locate_material(project_id: str, query_tag_or_serial: str) -> dict[str, Any]
             query=query_tag_or_serial,
         )
         return resp.model_dump()
-    except (ValueError, KeyError) as exc:
+    except _MCP_BOUNDARY_ERRORS as exc:
         return _mcp_error_response("locate_material", project_id, exc)
 
 
@@ -153,8 +162,18 @@ def resolve_human_handoff(
         )
         resp = _get_service().resolve_human_handoff(req)
         return resp.model_dump()
-    except (ValidationError, ValueError, KeyError) as exc:
+    except _MCP_BOUNDARY_ERRORS as exc:
         return _mcp_error_response("resolve_human_handoff", "UNKNOWN", exc)
+
+
+@mcp.tool()
+def get_zone_context(project_id: str, zone_id: str) -> dict[str, Any]:
+    """Return staged warehouse items, expected PO deliveries, schedule activities, and sibling zones for a zone."""
+    try:
+        resp = _get_service().get_zone_context(project_id=project_id, zone_id=zone_id)
+        return resp.model_dump()
+    except _MCP_BOUNDARY_ERRORS as exc:
+        return _mcp_error_response("get_zone_context", project_id, exc)
 
 
 @mcp.tool()
@@ -162,7 +181,7 @@ def list_projects() -> list[dict[str, Any]]:
     """List all indexed construction projects available in SiteLens SQLite."""
     try:
         return _get_service().store.list_projects()
-    except (sqlite3.Error, ValueError, OSError) as exc:
+    except _MCP_BOUNDARY_ERRORS as exc:
         return [{"error": f"list_projects failed safely: {exc}"}]
 
 

@@ -3,7 +3,7 @@
  * axes: light/grotesk-sans/warm · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · cut cerulean water caustics and pill controls in favor of Coral warm grey felt desk, cotton stationery sheets, letterpress card controls, and pressed coral ink */
 /* Hallmark · answered F4 · hero holds one dark ink-board letterpress action beside one cotton-stock letterpress action */
-/* Hallmark · dropped /workbench, onOverviewChange={setOverview}, onClick={() => jumpToScenario("ch4b_wrong_floor")}, onClick={() => jumpToScenario(row.scenarioId)} · moved live workbench onto dedicated /workbench route and replaced inline scroll triggers with Link navigation */
+/* Hallmark · dropped /workbench, onOverviewChange={setOverview}, onClick={() => jumpToScenario("ch4b_wrong_floor")}, onClick={() => jumpToScenario(row.scenarioId)}, onClick={() => { setActiveTab("warehouse"); void runAction(() => locateMaterial(tag, activeProjectId)); }}, onLocateMaterial={(q) => void runAction(() => locateMaterial(q, activeProjectId))}, onSubmitTranscript={(txt) => void runAction(() => processTranscriptMemo(txt, activeProjectId)) }, onUploadAudio={(f) => void runAction(() => uploadSiteWalkAudio(f, activeProjectId))}, onUploadEquipment={(f, zone) => void runAction(() => uploadEquipmentPhoto(f, zone || undefined, undefined, activeProjectId) ) }, onUploadSlip={(f, po) => void runAction(() => uploadPackingSlip(f, po || undefined, activeProjectId)) } · moved live workbench onto /workbench and upgraded runAction handlers to accept AbortSignal for cancelable checks */
 @import "./tokens.css";
 @import "./base.css";
 

@@ -4,20 +4,28 @@ from __future__ import annotations
 
 import base64
 import binascii
+import io
 import json
 import logging
+import wave
 from typing import Any
 
-from app.config import MAX_AUDIO_BYTES, Settings, resolve_safe_fixture_path
+from app.config import MAX_AUDIO_BYTES, PayloadTooLargeError, Settings, resolve_safe_fixture_path
 from app.engine.sitewalk_mapper import AudioObservation, TranscriptSegment
 
 logger = logging.getLogger("sitelens.audio")
 
 
 def _validate_wav_bytes(raw: bytes) -> None:
-    """Require valid RIFF/WAVE container magic bytes."""
+    """Require valid RIFF/WAVE container magic bytes and parseable WAV header."""
     if len(raw) < 12 or raw[:4] != b"RIFF" or raw[8:12] != b"WAVE":
         raise ValueError("Unsupported audio format; upload a valid RIFF/WAVE (.wav) recording.")
+    try:
+        with wave.open(io.BytesIO(raw), "rb") as wf:
+            if wf.getnchannels() <= 0 or wf.getsampwidth() <= 0 or wf.getframerate() <= 0:
+                raise ValueError("Invalid WAV audio stream parameters.")
+    except (wave.Error, EOFError) as exc:
+        raise ValueError(f"Corrupted or unsupported WAV audio: {exc}") from exc
 
 
 def _safe_ms(val: Any, default: int) -> int:
@@ -66,7 +74,7 @@ def _maybe_gemini_audio(settings: Settings, audio_bytes: bytes) -> tuple[list[Tr
                 speaker=str(item.get("speaker") or "SUPT-01"),
                 text=str(item.get("text", "")).strip(),
             )
-            for item in raw
+            for item in raw[:500]
             if isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"].strip()
         ]
         usage = getattr(resp, "usage_metadata", None)
@@ -96,7 +104,7 @@ def extract_audio_observation(
     if candidate is not None:
         audio_bytes = candidate.read_bytes()
         if len(audio_bytes) > MAX_AUDIO_BYTES:
-            raise ValueError(f"Audio file exceeds {MAX_AUDIO_BYTES} bytes limit")
+            raise PayloadTooLargeError(f"Audio file exceeds {MAX_AUDIO_BYTES} bytes limit")
         _validate_wav_bytes(audio_bytes)
         source_label = candidate.name
 
@@ -124,7 +132,7 @@ def extract_audio_observation(
                     speaker=str(s.get("speaker") or "SUPT-01"),
                     text=str(s.get("text", "")).strip(),
                 )
-                for s in raw_segs
+                for s in raw_segs[:500]
                 if isinstance(s, dict) and isinstance(s.get("text"), str) and s["text"].strip()
             ]
             return AudioObservation(
@@ -150,7 +158,10 @@ def extract_audio_observation(
             parsed = json.loads(stripped)
         except json.JSONDecodeError as exc:
             raise ValueError(f"Malformed site-walk JSON transcript: {exc}") from exc
-        items = (parsed if isinstance(parsed, list) else [parsed])[:500]
+        if isinstance(parsed, list):
+            items = parsed[:500]
+        else:
+            items = [parsed]
         segs = [
             TranscriptSegment(
                 start_ms=_safe_ms(s.get("start_ms"), 0),
@@ -175,7 +186,7 @@ def extract_audio_observation(
     except (binascii.Error, ValueError) as exc:
         raise ValueError("Audio payload must be a valid project fixture, JSON transcript, or base64 WAV.") from exc
     if len(decoded) > MAX_AUDIO_BYTES:
-        raise ValueError(f"Base64 audio exceeds {MAX_AUDIO_BYTES} bytes limit")
+        raise PayloadTooLargeError(f"Base64 audio exceeds {MAX_AUDIO_BYTES} bytes limit")
     _validate_wav_bytes(decoded)
     gemini_segs, in_tok, out_tok = _maybe_gemini_audio(settings, decoded)
     return AudioObservation(

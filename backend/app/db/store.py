@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from app.config import HandoffConflictError, InvalidSelectionError, ProjectConflictError
+
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS projects (
     project_id TEXT PRIMARY KEY,
@@ -170,7 +172,7 @@ class SiteLensStore:
         """Insert or update a custom project truth bundle in SQLite without disturbing reference projects."""
         project_id = str(bundle["project_id"])
         if project_id == "PROJ-HORIZON-DC1":
-            raise ValueError(
+            raise ProjectConflictError(
                 "Cannot overwrite built-in reference project 'PROJ-HORIZON-DC1'; use a distinct project_id."
             )
 
@@ -202,7 +204,7 @@ class SiteLensStore:
                         (pk_val,),
                     ).fetchone()
                     if existing and existing["project_id"] != project_id:
-                        raise ValueError(f"{label} ID '{pk_val}' conflicts with an existing project record.")
+                        raise ProjectConflictError(f"{label} ID '{pk_val}' conflicts with an existing project record.")
 
             for table in (
                 "drawing_zones",
@@ -475,7 +477,9 @@ class SiteLensStore:
                     or data["selected_entity_id"] != selected_entity_id
                     or data["decision"] != decision
                 ):
-                    raise ValueError("idempotency_key already bound to a different handoff, candidate, or decision")
+                    raise HandoffConflictError(
+                        "idempotency_key already bound to a different handoff, candidate, or decision"
+                    )
                 data["candidates"] = json.loads(data["candidates_json"])
                 return data, False
 
@@ -486,17 +490,21 @@ class SiteLensStore:
             data = dict(row)
             candidates = json.loads(data["candidates_json"])
             valid_ids = {str(c.get("entity_id", "")) for c in candidates}
-            if valid_ids and selected_entity_id not in valid_ids:
-                raise ValueError(f"selected_entity_id '{selected_entity_id}' not in candidate set {sorted(valid_ids)}")
+            if decision != "REJECT_FLAG" and valid_ids and selected_entity_id not in valid_ids:
+                raise InvalidSelectionError(
+                    f"selected_entity_id '{selected_entity_id}' not in candidate set {sorted(valid_ids)}"
+                )
             if not valid_ids and decision == "APPROVE_MATCH":
                 po_match = conn.execute(
                     "SELECT 1 FROM po_lines WHERE project_id = ? AND (id = ? OR asset_tag = ?)",
                     (data["project_id"], selected_entity_id, selected_entity_id),
                 ).fetchone()
                 if po_match is None:
-                    raise ValueError(f"Cannot APPROVE_MATCH unknown entity '{selected_entity_id}' without candidates.")
+                    raise InvalidSelectionError(
+                        f"Cannot APPROVE_MATCH unknown entity '{selected_entity_id}' without candidates."
+                    )
             if data["status"] == "RESOLVED":
-                raise ValueError(f"handoff_id '{handoff_id}' is already resolved under a different key")
+                raise HandoffConflictError(f"handoff_id '{handoff_id}' is already resolved under a different key")
 
             now = datetime.now(UTC).isoformat()
             cur = conn.execute(
@@ -513,7 +521,9 @@ class SiteLensStore:
                 (selected_entity_id, decision, reviewer_role, idempotency_key, now, handoff_id),
             )
             if cur.rowcount != 1:
-                raise ValueError(f"handoff_id '{handoff_id}' was concurrently resolved under a different key")
+                raise HandoffConflictError(
+                    f"handoff_id '{handoff_id}' was concurrently resolved under a different key"
+                )
             updated = conn.execute("SELECT * FROM handoffs WHERE handoff_id = ?", (handoff_id,)).fetchone()
             assert updated is not None
             result = dict(updated)

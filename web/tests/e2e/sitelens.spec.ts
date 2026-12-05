@@ -9,34 +9,27 @@ test.describe("SiteLens End-to-End Browser Verification", () => {
     page.on("pageerror", (err) => errors.push(err.message));
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Verify sites.");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Check sites.");
     // Ensure nav exposes only a single Live workbench link/button (no duplicates) and NO "8 PO lines" pill
     await expect(page.locator("header a", { hasText: /workbench/i })).toHaveCount(1);
     await expect(page.locator("header")).not.toContainText(/8 PO lines/i);
     await expect(page.getByText(/8 PO lines/i)).toHaveCount(0);
 
-    // Verify looping MP4 video & animated GIF walkthrough showcase on /#workbench
+    // Verify ONLY animated GIF walkthrough showcase on /#workbench (no <video> or MP4/GIF switcher)
     const previewSection = page.locator("#workbench");
-    await expect(previewSection.locator("video")).toHaveAttribute(
-      "src",
-      "/videos/sitelens-workbench-demo.mp4"
-    );
-    await previewSection.getByRole("button", { name: "GIF", exact: true }).click();
+    await expect(previewSection.locator("video")).toHaveCount(0);
+    await expect(previewSection.getByRole("button", { name: "MP4", exact: true })).toHaveCount(0);
+    await expect(previewSection.getByRole("button", { name: "GIF", exact: true })).toHaveCount(0);
     const gifImg = previewSection.getByAltText(
-      /Animated GIF walkthrough of the live SiteLens workbench/i
+      /Full walkthrough of SiteLens landing page, live workbench checks, docs, and pitch deck/i
     );
     await expect(gifImg).toBeVisible();
+    await expect(gifImg).toHaveAttribute("src", "/videos/sitelens-workbench-demo.gif");
     await expect
       .poll(async () => gifImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
       .toBe(true);
-    for (const asset of [
-      "/videos/sitelens-workbench-demo.mp4",
-      "/videos/sitelens-workbench-demo.gif",
-      "/videos/sitelens-workbench-poster.png",
-    ]) {
-      const r = await page.request.get(asset);
-      expect(r.status(), `${asset} HTTP status`).toBe(200);
-    }
+    const gifResp = await page.request.get("/videos/sitelens-workbench-demo.gif");
+    expect(gifResp.status(), "/videos/sitelens-workbench-demo.gif HTTP status").toBe(200);
 
     // Verify workflow rows, 4 equal-size site images, and favicon load live without errors
     await expect(page.getByText("Cited operational checks.")).toBeVisible();
@@ -94,9 +87,13 @@ test.describe("SiteLens End-to-End Browser Verification", () => {
     await page.getByRole("link", { name: /Run CH-4B floor check/i }).click();
     await expect(page).toHaveURL(/\/workbench\?scenario=ch4b_wrong_floor$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Live field workbench");
-    await expect(page.getByText("Critical Hold — Equipment Found on Wrong Floor")).toBeVisible({
+    await expect(
+      page.getByRole("heading", { name: "Critical Hold — Equipment Found on Wrong Floor" })
+    ).toBeVisible({
       timeout: 45_000,
     });
+    await expect(page.getByText("What to do next")).toBeVisible();
+    await page.getByRole("button", { name: /Audit receipt & technical details/i }).click();
     await expect(page.getByText("WRONG_LOCATION_CRITICAL", { exact: true })).toBeVisible();
     await expect(page.getByText("Spatial Mismatch — Hold Rigging Before Bolting")).toBeVisible();
     await expect(page.getByText("FOUND HERE")).toBeVisible();
@@ -112,11 +109,14 @@ test.describe("SiteLens End-to-End Browser Verification", () => {
     await page.getByRole("tab", { name: "Gate slip" }).click();
     await expect(page.getByText("Purchase order hint (optional)")).toBeVisible();
     await page.getByRole("button", { name: /Gate B slip PO-4422/i }).click();
-    await expect(page.getByText("Gate Hold — Short Shipment Variance")).toBeVisible({
+    await expect(
+      page.getByRole("heading", { name: "Gate Hold — Short Shipment Variance" })
+    ).toBeVisible({
       timeout: 45_000,
     });
+    await page.getByRole("button", { name: /Audit receipt & technical details/i }).click();
     await expect(page.getByText("SHORT_SHIPMENT_HOLD", { exact: true })).toBeVisible();
-    await expect(page.getByText("LUG-KIT-400A", { exact: true })).toBeVisible();
+    await expect(page.getByText("LUG-KIT-400A", { exact: true }).first()).toBeVisible();
 
     // Copy OS&D hold notice and assert toast confirmation appears
     await page.getByRole("button", { name: /Copy OS&D hold/i }).click();
@@ -128,7 +128,7 @@ test.describe("SiteLens End-to-End Browser Verification", () => {
     await expect(page.getByText(/PO-4419/i).first()).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // Navigate to /docs via header link, verify 2 matched site images + all 6 MCP tools
+    // Navigate to /docs via header link, verify 2 matched site images + all 7 MCP tools
     await page.locator("header").getByRole("link", { name: "Docs", exact: true }).click();
     await expect(page).toHaveURL(/\/docs$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
@@ -136,6 +136,7 @@ test.describe("SiteLens End-to-End Browser Verification", () => {
     );
     await expect(page.locator("header")).not.toContainText(/8 PO lines/i);
     await expect(page.getByText("verify_site_equipment", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("get_zone_context", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("list_projects", { exact: true }).first()).toBeVisible();
 
     const docsImgMetrics = await page.evaluate(async () => {
@@ -228,7 +229,9 @@ test.describe("SiteLens End-to-End Browser Verification", () => {
     for (const route of ["/", "/workbench", "/docs", "/pitch"]) {
       await page.goto(route);
       if (route === "/workbench") {
-        await expect(page.getByText("WRONG_LOCATION_CRITICAL", { exact: true })).toBeVisible({
+        await expect(
+          page.getByRole("heading", { name: "Critical Hold — Equipment Found on Wrong Floor" })
+        ).toBeVisible({
           timeout: 45_000,
         });
       }

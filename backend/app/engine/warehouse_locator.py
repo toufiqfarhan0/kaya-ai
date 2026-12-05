@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from app.config import estimate_cost_usd
 from app.db.store import SiteLensStore
 from app.engine.confidence import compute_evidence_hash
+from app.engine.zone_context import build_zone_context
 from app.models.schemas import (
     CandidateOption,
     Citation,
@@ -78,13 +80,188 @@ def locate_warehouse_material(
         if q in str(item["asset_tag"]).upper()
         or q in str(item["po_id"]).upper()
         or q in str(item["rack_or_bay"]).upper()
+        or q in str(item["storage_zone_id"]).upper()
+        or q in str(item["target_zone_id"]).upper()
         or (
             str(item["asset_tag"]).upper() in po_by_tag
-            and q in str(po_by_tag[str(item["asset_tag"]).upper()]["serial"]).upper()
+            and (
+                q in str(po_by_tag[str(item["asset_tag"]).upper()]["serial"]).upper()
+                or q in str(po_by_tag[str(item["asset_tag"]).upper()].get("sku", "")).upper()
+                or q in str(po_by_tag[str(item["asset_tag"]).upper()].get("description", "")).upper()
+            )
         )
     ]
 
     if not matches:
+        # Track 02 PO/zone fallback: even before warehouse staging, surface indexed PO/target zone info
+        po_hits = [
+            r
+            for r in po_lines
+            if q in str(r["asset_tag"]).upper()
+            or q in str(r["po_id"]).upper()
+            or q in str(r.get("sku", "")).upper()
+            or q in str(r.get("expected_zone_id", "")).upper()
+            or q in str(r.get("description", "")).upper()
+        ]
+        if len(po_hits) == 1:
+            po = po_hits[0]
+            exp_z_id = str(po["expected_zone_id"])
+            exp_z = store.get_zone(project_id, exp_z_id)
+            z_ctx = build_zone_context(store, project_id, exp_z_id)
+            planned_entity: dict[str, Any] = {
+                "entity_type": "po_line",
+                "asset_tag": po["asset_tag"],
+                "po_id": po["po_id"],
+                "po_line": po["line_number"],
+                "rack_or_bay": f"Pending ({po['po_status']})",
+                "storage_zone_id": exp_z_id,
+                "target_zone_id": exp_z_id,
+                "status": po["po_status"],
+                "nearby_in_storage_zone": z_ctx["staged_here"],
+                "same_target_zone_items": z_ctx["planned_po_items"],
+                "zone_schedule_activities": z_ctx["schedule_activities"],
+                "sibling_sheet_zones": z_ctx["sibling_sheet_zones"],
+            }
+            if exp_z:
+                t_svg = str(exp_z["svg_file"])
+                planned_entity["target_coords"] = {
+                    "zone_id": exp_z["zone_id"],
+                    "sheet": exp_z["sheet"],
+                    "grid": exp_z["grid"],
+                    "svg_file": t_svg if t_svg.startswith("floorplans/") else f"floorplans/{t_svg}",
+                    "x": exp_z["pin_x"],
+                    "y": exp_z["pin_y"],
+                }
+            po_cites = [
+                Citation(
+                    source_type="purchase_order",
+                    doc_id=str(po["po_id"]),
+                    ref=f"Line {po['line_number']} ({po['asset_tag']}, status={po['po_status']}) -> {exp_z_id}",
+                )
+            ]
+            if exp_z:
+                po_cites.append(
+                    Citation(
+                        source_type="drawing",
+                        doc_id=str(exp_z["sheet"]),
+                        ref=f"Target install {exp_z['zone_id']} Grid {exp_z['grid']}",
+                        url_or_path=str(exp_z["svg_file"]),
+                    )
+                )
+            resp = SiteLensResponse(
+                request_id=request_id,
+                tool="locate_material",
+                project_id=project_id,
+                status="OK",
+                verdict="LOCATED",
+                confidence=0.88,
+                needs_human_review=False,
+                summary=(
+                    f"{po['asset_tag']} ({po['po_id']} L{po['line_number']}) is not yet staged in a warehouse rack "
+                    f"(PO status: {po['po_status']}); expected at {exp_z_id}."
+                ),
+                matched_entities=[planned_entity],
+                citations=po_cites,
+                recommended_actions=[
+                    RecommendedAction(
+                        action="TRACK_DELIVERY_TO_ZONE",
+                        target=exp_z_id,
+                        requires_approval=False,
+                        detail=f"Track {po['po_id']} arrival before {exp_z_id} work starts.",
+                    )
+                ],
+                privacy_audit=privacy,
+                telemetry=telemetry,
+                evidence_hash=compute_evidence_hash({"request_id": request_id, "po": po["id"]}),
+            )
+            store.append_audit(
+                request_id,
+                project_id,
+                "locate_material",
+                resp.verdict,
+                resp.confidence,
+                resp.needs_human_review,
+                resp.evidence_hash,
+                resp.model_dump_json(),
+            )
+            return resp
+
+        if len(po_hits) > 1:
+            candidates_multi: list[CandidateOption] = []
+            cites_multi: list[Citation] = []
+            for p_row in po_hits[:5]:
+                ez = str(p_row["expected_zone_id"])
+                candidates_multi.append(
+                    CandidateOption(
+                        entity_id=str(p_row["id"]),
+                        entity_type="po_line",
+                        label=(
+                            f"{p_row['asset_tag']} — {p_row['description']} "
+                            f"({p_row['po_id']} L{p_row['line_number']})"
+                        ),
+                        score=0.65,
+                        zone_id=ez,
+                    )
+                )
+                cites_multi.append(
+                    Citation(
+                        source_type="purchase_order",
+                        doc_id=str(p_row["po_id"]),
+                        ref=f"Line {p_row['line_number']} ({p_row['asset_tag']}, status={p_row['po_status']}) -> {ez}",
+                    )
+                )
+            handoff_id = f"ho_{uuid.uuid4().hex[:10]}"
+            reason = (
+                f"'{safe_query}' matched {len(po_hits)} ordered PO lines not yet staged in a rack. "
+                "Select the specific item to track."
+            )
+            store.create_handoff(
+                handoff_id=handoff_id,
+                project_id=project_id,
+                tool="locate_material",
+                reason=reason,
+                candidates=[c.model_dump() for c in candidates_multi],
+            )
+            multi_resp = SiteLensResponse(
+                request_id=request_id,
+                tool="locate_material",
+                project_id=project_id,
+                status="NEEDS_HUMAN_REVIEW",
+                verdict="AMBIGUOUS_HANDOFF",
+                confidence=0.65,
+                needs_human_review=True,
+                handoff_id=handoff_id,
+                handoff_reason=reason,
+                summary=(
+                    f"'{safe_query}' matches {len(po_hits)} open PO items pending rack staging; "
+                    "choose which item to inspect."
+                ),
+                candidates=candidates_multi,
+                citations=cites_multi,
+                recommended_actions=[
+                    RecommendedAction(
+                        action="SELECT_PO_CANDIDATE",
+                        target=handoff_id,
+                        requires_approval=True,
+                        detail="Select one of the matching PO lines to lock tracking and check zone readiness.",
+                    )
+                ],
+                privacy_audit=privacy,
+                telemetry=telemetry,
+                evidence_hash=compute_evidence_hash({"request_id": request_id, "multi": safe_query}),
+            )
+            store.append_audit(
+                request_id,
+                project_id,
+                "locate_material",
+                multi_resp.verdict,
+                multi_resp.confidence,
+                multi_resp.needs_human_review,
+                multi_resp.evidence_hash,
+                multi_resp.model_dump_json(),
+            )
+            return multi_resp
+
         resp = SiteLensResponse(
             request_id=request_id,
             tool="locate_material",
@@ -226,6 +403,32 @@ def locate_warehouse_material(
         )
 
     enriched_first = dict(first)
+    storage_ctx = build_zone_context(store, project_id, str(first["storage_zone_id"]))
+    target_ctx = build_zone_context(store, project_id, str(first["target_zone_id"]))
+    nearby_in_storage = [
+        item
+        for item in storage_ctx["staged_here"]
+        if str(item["inventory_id"]) != str(first["inventory_id"])
+    ]
+    same_target_items = [
+        po
+        for po in target_ctx["planned_po_items"]
+        if str(po["asset_tag"]).upper() != str(first["asset_tag"]).upper()
+    ]
+    enriched_first["nearby_in_storage_zone"] = nearby_in_storage
+    enriched_first["same_target_zone_items"] = same_target_items
+    enriched_first["zone_schedule_activities"] = target_ctx["schedule_activities"]
+    enriched_first["sibling_sheet_zones"] = target_ctx["sibling_sheet_zones"]
+
+    if nearby_in_storage:
+        cites.append(
+            Citation(
+                source_type="warehouse",
+                doc_id=str(first["storage_zone_id"]),
+                ref=f"{len(nearby_in_storage)} co-located item(s) nearby in {first['storage_zone_id']}",
+            )
+        )
+
     if storage_zone:
         s_svg = str(storage_zone["svg_file"])
         enriched_first["storage_coords"] = {
@@ -248,10 +451,15 @@ def locate_warehouse_material(
         }
     enriched_matches = [enriched_first, *matches[1:]]
 
+    nearby_summary = (
+        f" Nearby in {first['storage_zone_id']}: {', '.join(str(n['asset_tag']) for n in nearby_in_storage[:3])}."
+        if nearby_in_storage
+        else ""
+    )
     summary = (
         f"{first['asset_tag']} ({first['po_id']} L{first['po_line']}) is staged at "
         f"{first['rack_or_bay']} ({first['storage_zone_id']}); target install zone is "
-        f"{target_zone['zone_id'] if target_zone else first['target_zone_id']}."
+        f"{target_zone['zone_id'] if target_zone else first['target_zone_id']}.{nearby_summary}"
     )
     resp = SiteLensResponse(
         request_id=request_id,
@@ -298,9 +506,11 @@ def resolve_handoff_action(
     request_id = f"sl_{uuid.uuid4().hex[:12]}"
     clean_reviewer = sanitize_actor_id(req.reviewer_role, default_role="PM-01")
     clean_notes = scrub_pii_text(req.notes, default_role=clean_reviewer.clean_text) if req.notes else None
+    clean_selected = scrub_pii_text(req.selected_entity_id, default_role=clean_reviewer.clean_text)
+    safe_selected_id = clean_selected.clean_text
     record, created_new = store.resolve_handoff_idempotent(
         handoff_id=req.handoff_id,
-        selected_entity_id=req.selected_entity_id,
+        selected_entity_id=safe_selected_id,
         decision=req.decision,
         reviewer_role=clean_reviewer.clean_text,
         idempotency_key=req.idempotency_key,
@@ -315,12 +525,53 @@ def resolve_handoff_action(
         mode="local",
     )
     privacy = PrivacyAudit(
-        pii_redacted=clean_reviewer.pii_redacted or (clean_notes.pii_redacted if clean_notes else False),
+        pii_redacted=(
+            clean_reviewer.pii_redacted
+            or clean_selected.pii_redacted
+            or (clean_notes.pii_redacted if clean_notes else False)
+        ),
         person_tracking_disabled=True,
         synthetic_actor_id=clean_reviewer.clean_text,
     )
     project_id = str(record["project_id"])
     replay_note = "new resolution recorded" if created_new else "idempotent replay receipt"
+
+    # Derive plain-English downstream next step when confirming a PO/equipment candidate
+    follow_up_actions: list[RecommendedAction] = []
+    if req.decision == "REJECT_FLAG":
+        follow_up_actions.append(
+            RecommendedAction(
+                action="FLAG_FOR_PM_REVIEW",
+                target=clean_reviewer.clean_text,
+                requires_approval=True,
+                detail="Flagged for PM/procurement verification — none of the listed candidates matched cleanly.",
+            )
+        )
+    else:
+        matched_po = next(
+            (
+                r
+                for r in store.get_po_lines(project_id)
+                if str(r["id"]) == safe_selected_id or str(r["asset_tag"]).upper() == safe_selected_id.upper()
+            ),
+            None,
+        )
+        if matched_po is not None:
+            follow_up_actions.append(
+                RecommendedAction(
+                    action="CONFIRM_LOCATION_BEFORE_BOLTING"
+                    if req.decision == "CONFIRM_LOCATION"
+                    else "DISPATCH_TO_INSTALL_ZONE",
+                    target=str(matched_po["expected_zone_id"]),
+                    requires_approval=False,
+                    detail=(
+                        f"Confirmed {matched_po['asset_tag']} ({matched_po['po_id']} Line {matched_po['line_number']}) "
+                        f"for {matched_po['expected_zone_id']}."
+                    ),
+                )
+            )
+
+    notes_suffix = f" Note: {clean_notes.clean_text}" if clean_notes else ""
     resp = SiteLensResponse(
         request_id=request_id,
         tool="resolve_human_handoff",
@@ -332,7 +583,7 @@ def resolve_handoff_action(
         handoff_id=str(record["handoff_id"]),
         summary=(
             f"Handoff {record['handoff_id']} resolved to '{record['selected_entity_id']}' "
-            f"({record['decision']}) by {record['reviewer_role']} [{replay_note}]."
+            f"({record['decision']}) by {record['reviewer_role']} [{replay_note}].{notes_suffix}"
         ),
         matched_entities=[
             {
@@ -342,6 +593,7 @@ def resolve_handoff_action(
                 "decision": record["decision"],
                 "idempotency_key": record["idempotency_key"],
                 "created_new": created_new,
+                **({"notes": clean_notes.clean_text} if clean_notes else {}),
             }
         ],
         citations=[
@@ -351,6 +603,7 @@ def resolve_handoff_action(
                 ref=f"Confirmed {record['selected_entity_id']} ({replay_note})",
             )
         ],
+        recommended_actions=follow_up_actions,
         privacy_audit=privacy,
         telemetry=telemetry,
         evidence_hash=compute_evidence_hash(

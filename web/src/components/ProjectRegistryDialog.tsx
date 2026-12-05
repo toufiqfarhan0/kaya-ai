@@ -2,8 +2,10 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
+import { FileUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { importProjectBundle } from "@/lib/api";
 import type { ProjectImportPayload, ProjectOverview, ProjectSummary } from "@/lib/types";
 
@@ -14,6 +16,8 @@ export type RegistryTab =
   | "handoffs"
   | "audit"
   | "import";
+
+type ImportMode = "json" | "form";
 
 const CUSTOM_PROJECT_SAMPLE: ProjectImportPayload = {
   project_id: "PROJ-BAYVIEW-02",
@@ -169,12 +173,27 @@ export function ProjectRegistryDialog({
   onProjectImported,
 }: Props) {
   const [tab, setTab] = useState<RegistryTab>(initialTab);
+  const [importMode, setImportMode] = useState<ImportMode>("form");
   const [jsonText, setJsonText] = useState<string>(() =>
     JSON.stringify(CUSTOM_PROJECT_SAMPLE, null, 2)
   );
+  const [formProjectId, setFormProjectId] = useState("PROJ-BAYVIEW-02");
+  const [formProjectName, setFormProjectName] = useState("Bayview Substation Expansion");
+  const [formLocation, setFormLocation] = useState("Oakland, CA");
+  const [formZoneId, setFormZoneId] = useState("BAYVIEW-SWGR-01");
+  const [formZoneName, setFormZoneName] = useState("Switchgear Bay 1");
+  const [formZoneLevel, setFormZoneLevel] = useState("Level 1");
+  const [formZone2Id, setFormZone2Id] = useState("BAYVIEW-STAGE-02");
+  const [formZone2Name, setFormZone2Name] = useState("Temporary Yard Staging");
+  const [formPoId, setFormPoId] = useState("PO-9010");
+  const [formVendor, setFormVendor] = useState("Pacific Switchgear");
+  const [formAssetTag, setFormAssetTag] = useState("SWG-101");
+  const [formDescription, setFormDescription] = useState("15kV Medium Voltage Switchgear Lineup");
+  const [formQty, setFormQty] = useState("1");
+
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const [chartWidth, setChartWidth] = useState<number>(680);
+  const [chartWidth, setChartWidth] = useState<number>(280);
   const baseId = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
@@ -192,9 +211,10 @@ export function ProjectRegistryDialog({
     if (!el) return;
 
     const updateWidth = () => {
-      const measured = Math.floor(el.getBoundingClientRect().width);
-      if (measured > 120) {
-        setChartWidth(measured);
+      const rectWidth = Math.floor(el.getBoundingClientRect().width);
+      const innerWidth = Math.max(240, Math.min(680, rectWidth - 24));
+      if (rectWidth > 0) {
+        setChartWidth(innerWidth);
       }
     };
 
@@ -256,9 +276,111 @@ export function ProjectRegistryDialog({
     }
   }
 
+  function buildPayloadFromForm(): ProjectImportPayload | null {
+    const pid = formProjectId.trim();
+    const pname = formProjectName.trim();
+    const loc = formLocation.trim() || "Field Site";
+    const zid = formZoneId.trim();
+    const zname = formZoneName.trim() || zid;
+    const zlevel = formZoneLevel.trim() || "Level 1";
+    const poid = formPoId.trim();
+    const vendor = formVendor.trim() || "Site Vendor";
+    const tag = formAssetTag.trim();
+    const desc = formDescription.trim() || tag;
+    const qty = Math.max(1, Number.parseInt(formQty, 10) || 1);
+
+    if (!pid) {
+      setImportError("Enter a Project ID (e.g. PROJ-MY-SITE-01).");
+      return null;
+    }
+    if (!pname) {
+      setImportError("Enter a project name.");
+      return null;
+    }
+    if (!zid) {
+      setImportError("Enter at least one room or zone ID.");
+      return null;
+    }
+    if (!poid || !tag) {
+      setImportError("Enter both a PO number and an equipment asset tag.");
+      return null;
+    }
+
+    const z2id = formZone2Id.trim().toUpperCase();
+    const z2name = formZone2Name.trim() || z2id;
+    const zonesList = [
+      {
+        zone_id: zid,
+        name: zname,
+        level: zlevel,
+        sheet: "M-101",
+        rev: "Rev 1",
+        grid: "A-1",
+        svg_file: "M-401.svg",
+        pin_x: 400,
+        pin_y: 225,
+      },
+    ];
+    if (z2id && z2id !== zid) {
+      zonesList.push({
+        zone_id: z2id,
+        name: z2name,
+        level: "Ground Yard",
+        sheet: "M-301",
+        rev: "Rev 1",
+        grid: "B-2",
+        svg_file: "M-301.svg",
+        pin_x: 260,
+        pin_y: 210,
+      });
+    }
+
+    return {
+      project_id: pid,
+      name: pname,
+      location: loc,
+      zones: zonesList,
+      po_lines: [
+        {
+          po_id: poid,
+          vendor,
+          csi_division: "26",
+          line_number: 1,
+          sku: tag,
+          asset_tag: tag,
+          description: desc,
+          ordered_qty: qty,
+          previously_received_qty: 0,
+          unit: "EA",
+          expected_zone_id: zid,
+        },
+      ],
+    };
+  }
+
+  async function submitImportPayload(parsed: ProjectImportPayload) {
+    setImportBusy(true);
+    try {
+      const summary = await importProjectBundle(parsed);
+      await onProjectImported(summary);
+      onClose();
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Could not import project bundle.");
+    } finally {
+      setImportBusy(false);
+    }
+  }
+
   async function handleImportSubmit(e: React.FormEvent) {
     e.preventDefault();
     setImportError(null);
+
+    if (importMode === "form") {
+      const payload = buildPayloadFromForm();
+      if (!payload) return;
+      await submitImportPayload(payload);
+      return;
+    }
 
     let parsed: ProjectImportPayload;
     try {
@@ -285,15 +407,17 @@ export function ProjectRegistryDialog({
       return;
     }
 
-    setImportBusy(true);
+    await submitImportPayload(parsed);
+  }
+
+  async function handleJsonFileUpload(file: File) {
+    setImportError(null);
     try {
-      const summary = await importProjectBundle(parsed);
-      await onProjectImported(summary);
-      onClose();
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : "Could not import project bundle.");
-    } finally {
-      setImportBusy(false);
+      const text = await file.text();
+      setJsonText(text);
+      setImportMode("json");
+    } catch {
+      setImportError("Could not read selected .json file.");
     }
   }
 
@@ -312,7 +436,7 @@ export function ProjectRegistryDialog({
       }
       className="w-[min(880px,calc(100vw-2rem))]"
     >
-      <div className="space-y-4">
+      <div className="space-y-4 min-w-0">
         <div
           role="tablist"
           aria-label="Project registry sections"
@@ -334,7 +458,7 @@ export function ProjectRegistryDialog({
                 tabIndex={active ? 0 : -1}
                 onClick={() => setTab(t.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`min-h-[36px] px-3 py-1.5 rounded-stock text-xs whitespace-nowrap transition-colors duration-150 ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-stock text-xs whitespace-nowrap transition-colors duration-150 ${
                   active
                     ? "bg-sl-surface text-sl-ink font-medium shadow-[var(--edge-stock),var(--cast-stock)]"
                     : "text-sl-secondary font-medium hover:text-sl-ink hover:bg-sl-surface/60"
@@ -350,6 +474,7 @@ export function ProjectRegistryDialog({
           role="tabpanel"
           id={`${baseId}-panel-${tab}`}
           aria-labelledby={`${baseId}-tab-${tab}`}
+          className="min-w-0"
         >
           {tab === "po_lines" && (
             <div className="overflow-x-auto rounded-inner border border-sl-hairline-strong bg-sl-surface">
@@ -536,7 +661,7 @@ export function ProjectRegistryDialog({
                                   variant="default"
                                   disabled={busy || resolvingKey !== null}
                                   onClick={() => onResolveHandoff(hid, eid, "CONFIRM_ACTION")}
-                                  className="whitespace-normal h-auto text-left"
+                                  className="min-h-[44px] whitespace-normal h-auto text-left"
                                 >
                                   {resolvingKey === actionKey
                                     ? "Confirming…"
@@ -544,6 +669,17 @@ export function ProjectRegistryDialog({
                                 </Button>
                               );
                             })}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy || resolvingKey !== null}
+                              onClick={() => onResolveHandoff(hid, hid, "REJECT_FLAG")}
+                              className="min-h-[44px]"
+                            >
+                              {resolvingKey === `${hid}:${hid}`
+                                ? "Flagging…"
+                                : "None of these / Flag for PM"}
+                            </Button>
                           </div>
                         ) : (
                           <Button
@@ -551,6 +687,7 @@ export function ProjectRegistryDialog({
                             variant="outline"
                             disabled={busy || resolvingKey !== null}
                             onClick={() => onResolveHandoff(hid, hid, "REJECT_FLAG")}
+                            className="min-h-[44px]"
                           >
                             {resolvingKey === `${hid}:${hid}`
                               ? "Closing…"
@@ -566,9 +703,9 @@ export function ProjectRegistryDialog({
           )}
 
           {tab === "audit" && (
-            <div className="space-y-4">
+            <div className="space-y-4 min-w-0">
               {auditRows.length > 0 && (
-                <div className="rounded-inner bg-sl-recessed p-4 space-y-2.5">
+                <div className="rounded-inner bg-sl-recessed p-4 space-y-2.5 min-w-0 overflow-hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-medium text-sl-ink">
                       Verification latency and confidence telemetry
@@ -587,39 +724,39 @@ export function ProjectRegistryDialog({
                   <div
                     ref={chartContainerRef}
                     role="img"
-                    className="w-full overflow-x-auto rounded-inner bg-sl-surface p-3"
+                    className="w-full max-w-full overflow-x-auto rounded-inner bg-sl-surface p-3"
                     aria-label="Verification latency and confidence chart"
                   >
                     <BarChart
                       width={chartWidth}
                       height={190}
                       data={auditChartData}
-                      margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
+                      margin={{ top: 8, right: 8, left: 0, bottom: 4 }}
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--color-rule)" vertical={false} />
                       <XAxis
                         dataKey="run"
-                        tick={{ fontSize: 12, fill: "var(--color-muted)" }}
+                        tick={{ fontSize: 11, fill: "var(--color-muted)" }}
                         axisLine={{ stroke: "var(--color-rule)" }}
                         tickLine={false}
                       />
                       <YAxis
                         yAxisId="ms"
                         orientation="left"
-                        tick={{ fontSize: 12, fill: "var(--color-muted)" }}
+                        tick={{ fontSize: 11, fill: "var(--color-muted)" }}
                         axisLine={false}
                         tickLine={false}
-                        width={42}
+                        width={38}
                       />
                       <YAxis
                         yAxisId="pct"
                         orientation="right"
                         domain={[0, 100]}
-                        tick={{ fontSize: 12, fill: "var(--color-muted)" }}
+                        tick={{ fontSize: 11, fill: "var(--color-muted)" }}
                         axisLine={false}
                         tickLine={false}
                         unit="%"
-                        width={44}
+                        width={40}
                       />
                       <Tooltip content={<AuditChartTooltip />} cursor={{ fill: "oklch(23% 0.035 245 / 0.05)" }} />
                       <Bar
@@ -708,56 +845,289 @@ export function ProjectRegistryDialog({
           )}
 
           {tab === "import" && (
-            <form onSubmit={(e) => void handleImportSubmit(e)} className="space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-sl-secondary">
-                  Paste a project JSON bundle (zones, PO lines, optional warehouse staging) to run
-                  SiteLens against your own project truth.
-                </span>
+            <form onSubmit={(e) => void handleImportSubmit(e)} className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex co-groove p-1 gap-1" role="group" aria-label="Import mode">
+                  <button
+                    type="button"
+                    aria-pressed={importMode === "form"}
+                    onClick={() => {
+                      setImportMode("form");
+                      setImportError(null);
+                    }}
+                    className={`min-h-[44px] px-3 py-1.5 rounded-stock text-xs font-medium transition-colors ${
+                      importMode === "form"
+                        ? "bg-sl-surface text-sl-ink shadow-[var(--edge-stock),var(--cast-stock)]"
+                        : "text-sl-secondary hover:text-sl-ink"
+                    }`}
+                  >
+                    Quick-add jobsite form
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={importMode === "json"}
+                    onClick={() => {
+                      setImportMode("json");
+                      setImportError(null);
+                    }}
+                    className={`min-h-[44px] px-3 py-1.5 rounded-stock text-xs font-medium transition-colors ${
+                      importMode === "json"
+                        ? "bg-sl-surface text-sl-ink shadow-[var(--edge-stock),var(--cast-stock)]"
+                        : "text-sl-secondary hover:text-sl-ink"
+                    }`}
+                  >
+                    Paste or upload JSON
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={importBusy}
+                    onClick={() => {
+                      setJsonText(JSON.stringify(CUSTOM_PROJECT_SAMPLE, null, 2));
+                      setImportError(null);
+                    }}
+                    className="min-h-[44px]"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
+                    Load sample template
+                  </Button>
+
+                  <label className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 co-btn-card text-xs font-medium text-sl-ink cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)]">
+                    <FileUp className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Upload .json file</span>
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      disabled={importBusy}
+                      className="sr-only"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.currentTarget.value = "";
+                        if (f) void handleJsonFileUpload(f);
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {importMode === "form" ? (
+                <div className="space-y-3 rounded-inner border border-sl-hairline-strong bg-sl-recessed p-4">
+                  <p className="text-xs text-sl-secondary leading-relaxed">
+                    Add your jobsite, one drawing zone, and one purchase order line without writing JSON.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-pid`} className="block text-xs font-medium text-sl-ink">
+                        Project ID
+                      </label>
+                      <Input
+                        id={`${baseId}-form-pid`}
+                        value={formProjectId}
+                        onChange={(e) => setFormProjectId(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-pname`} className="block text-xs font-medium text-sl-ink">
+                        Project name
+                      </label>
+                      <Input
+                        id={`${baseId}-form-pname`}
+                        value={formProjectName}
+                        onChange={(e) => setFormProjectName(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-loc`} className="block text-xs font-medium text-sl-ink">
+                        Location
+                      </label>
+                      <Input
+                        id={`${baseId}-form-loc`}
+                        value={formLocation}
+                        onChange={(e) => setFormLocation(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-zid`} className="block text-xs font-medium text-sl-ink">
+                        Zone ID
+                      </label>
+                      <Input
+                        id={`${baseId}-form-zid`}
+                        value={formZoneId}
+                        onChange={(e) => setFormZoneId(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-zname`} className="block text-xs font-medium text-sl-ink">
+                        Zone / room name
+                      </label>
+                      <Input
+                        id={`${baseId}-form-zname`}
+                        value={formZoneName}
+                        onChange={(e) => setFormZoneName(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-zlevel`} className="block text-xs font-medium text-sl-ink">
+                        Floor / level
+                      </label>
+                      <Input
+                        id={`${baseId}-form-zlevel`}
+                        value={formZoneLevel}
+                        onChange={(e) => setFormZoneLevel(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-z2id`} className="block text-xs font-medium text-sl-ink">
+                        Second room / staging zone (optional, tests wrong-room catches)
+                      </label>
+                      <Input
+                        id={`${baseId}-form-z2id`}
+                        value={formZone2Id}
+                        onChange={(e) => setFormZone2Id(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-z2name`} className="block text-xs font-medium text-sl-ink">
+                        Second room name (optional)
+                      </label>
+                      <Input
+                        id={`${baseId}-form-z2name`}
+                        value={formZone2Name}
+                        onChange={(e) => setFormZone2Name(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-poid`} className="block text-xs font-medium text-sl-ink">
+                        PO number
+                      </label>
+                      <Input
+                        id={`${baseId}-form-poid`}
+                        value={formPoId}
+                        onChange={(e) => setFormPoId(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-vendor`} className="block text-xs font-medium text-sl-ink">
+                        Vendor
+                      </label>
+                      <Input
+                        id={`${baseId}-form-vendor`}
+                        value={formVendor}
+                        onChange={(e) => setFormVendor(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-tag`} className="block text-xs font-medium text-sl-ink">
+                        Asset tag
+                      </label>
+                      <Input
+                        id={`${baseId}-form-tag`}
+                        value={formAssetTag}
+                        onChange={(e) => setFormAssetTag(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`${baseId}-form-qty`} className="block text-xs font-medium text-sl-ink">
+                        Ordered qty
+                      </label>
+                      <Input
+                        id={`${baseId}-form-qty`}
+                        type="number"
+                        min={1}
+                        value={formQty}
+                        onChange={(e) => setFormQty(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor={`${baseId}-form-desc`} className="block text-xs font-medium text-sl-ink">
+                      Equipment description
+                    </label>
+                    <Input
+                      id={`${baseId}-form-desc`}
+                      value={formDescription}
+                      onChange={(e) => setFormDescription(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <label htmlFor="project-import-json" className="block text-xs font-semibold text-sl-ink">
+                      Project bundle JSON
+                    </label>
+                    <span className="text-sl-mute">
+                      Requires project_id, name, zones, and po_lines
+                    </span>
+                  </div>
+                  <textarea
+                    id="project-import-json"
+                    rows={10}
+                    spellCheck={false}
+                    autoComplete="off"
+                    aria-invalid={Boolean(importError)}
+                    aria-describedby={importError ? "project-import-error" : undefined}
+                    value={jsonText}
+                    onChange={(e) => {
+                      setJsonText(e.target.value);
+                      if (importError) setImportError(null);
+                    }}
+                    className="w-full rounded-inner border border-sl-cmd-border bg-sl-cmd p-4 font-mono text-base sm:text-xs text-white leading-relaxed tabular-figures focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                  />
+                </div>
+              )}
+
+              {importError && (
+                <p id="project-import-error" role="alert" className="text-xs font-medium text-sl-hold">
+                  {importError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                {importMode === "form" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={importBusy}
+                    onClick={() => {
+                      const payload = buildPayloadFromForm();
+                      if (payload) {
+                        setJsonText(JSON.stringify(payload, null, 2));
+                        setImportMode("json");
+                        setImportError(null);
+                      }
+                    }}
+                    className="min-h-[44px]"
+                  >
+                    Preview as JSON
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   disabled={importBusy}
-                  onClick={() => {
-                    setJsonText(JSON.stringify(CUSTOM_PROJECT_SAMPLE, null, 2));
-                    setImportError(null);
-                  }}
+                  onClick={onClose}
+                  className="min-h-[44px]"
                 >
-                  Reset substation sample
-                </Button>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="project-import-json" className="block text-xs font-semibold text-sl-ink">
-                  Project bundle JSON
-                </label>
-                <textarea
-                  id="project-import-json"
-                  rows={11}
-                  spellCheck={false}
-                  autoComplete="off"
-                  aria-invalid={Boolean(importError)}
-                  aria-describedby={importError ? "project-import-error" : undefined}
-                  value={jsonText}
-                  onChange={(e) => {
-                    setJsonText(e.target.value);
-                    if (importError) setImportError(null);
-                  }}
-                  className="w-full rounded-inner border border-sl-cmd-border bg-sl-cmd p-4 font-mono text-base sm:text-xs text-white leading-relaxed tabular-figures focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
-                />
-                {importError && (
-                  <p id="project-import-error" role="alert" className="text-xs font-medium text-sl-hold">
-                    {importError}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end gap-3">
-                <Button type="button" variant="outline" size="sm" disabled={importBusy} onClick={onClose}>
                   Cancel
                 </Button>
-                <Button type="submit" variant="brand" size="sm" disabled={importBusy}>
+                <Button type="submit" variant="brand" size="sm" disabled={importBusy} className="min-h-[44px]">
                   {importBusy ? "Importing…" : "Import & switch project"}
                 </Button>
               </div>

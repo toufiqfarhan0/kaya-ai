@@ -13,7 +13,9 @@ from app.engine.confidence import (
     compute_evidence_hash,
     should_escalate_to_human,
 )
+from app.engine.zone_context import build_zone_context
 from app.models.schemas import (
+    CandidateOption,
     Citation,
     Discrepancy,
     PrivacyAudit,
@@ -247,6 +249,14 @@ def reconcile_delivery(
 
     by_tag = {str(r["asset_tag"]).upper(): r for r in po_lines}
     by_sku = {str(r["sku"]).upper(): r for r in po_lines}
+    zone_ctx_cache: dict[str, dict[str, Any]] = {}
+
+    def _get_zone_ctx(zid: str) -> dict[str, Any]:
+        if zid not in zone_ctx_cache:
+            zone_ctx_cache[zid] = build_zone_context(store, project_id, zid)
+        return zone_ctx_cache[zid]
+
+    receiving_zone_ctx = _get_zone_ctx(receiving_zone)
 
     line_diffs: list[dict[str, Any]] = []
     discrepancies: list[Discrepancy] = []
@@ -274,11 +284,16 @@ def reconcile_delivery(
 
     for slip_line in unexpected_lines:
         has_wrong_item = True
+        raw_item_label = str(slip_line.asset_tag or slip_line.sku or "UNSPECIFIED")
+        scrubbed_item = scrub_pii_text(raw_item_label, default_role=clean_driver.clean_text)
+        if scrubbed_item.pii_redacted:
+            privacy = privacy.model_copy(update={"pii_redacted": True})
+        clean_item_label = scrubbed_item.clean_text
         discrepancies.append(
             Discrepancy(
                 code="WRONG_OR_UNEXPECTED_ITEM",
                 severity="HIGH",
-                observed=f"{slip_line.asset_tag or slip_line.sku} qty={slip_line.delivered_qty}",
+                observed=f"{clean_item_label} qty={slip_line.delivered_qty}",
                 expected=f"Items listed on {resolved_po_id}",
                 estimated_rework_risk="Unordered material accepted at gate",
             )
@@ -288,12 +303,14 @@ def reconcile_delivery(
                 "entity_type": "delivery_line",
                 "po_id": resolved_po_id,
                 "po_line": None,
-                "asset_tag": slip_line.asset_tag or slip_line.sku,
+                "asset_tag": clean_item_label,
                 "ordered_qty": 0,
                 "previously_received_qty": 0,
                 "delivered_qty": slip_line.delivered_qty,
                 "variance": slip_line.delivered_qty,
                 "line_status": "UNEXPECTED_ITEM",
+                "receiving_zone_id": receiving_zone,
+                "receiving_zone_context": receiving_zone_ctx,
             }
         )
 
@@ -303,6 +320,8 @@ def reconcile_delivery(
             int(matched_row["previously_received_qty"]),
             total_delivered,
         )
+        target_zone_id = str(matched_row.get("expected_zone_id") or "")
+        target_zone_ctx = _get_zone_ctx(target_zone_id) if target_zone_id else None
         cites.append(
             Citation(
                 source_type="purchase_order",
@@ -326,6 +345,10 @@ def reconcile_delivery(
                 "delivered_qty": total_delivered,
                 "variance": variance,
                 "line_status": l_status,
+                "expected_zone_id": target_zone_id,
+                "receiving_zone_id": receiving_zone,
+                "receiving_zone_context": receiving_zone_ctx,
+                "target_zone_context": target_zone_ctx,
             }
         )
         if l_status == "SHORT":
@@ -371,6 +394,8 @@ def reconcile_delivery(
                         expected=f"{remaining} {row['unit']} open on {resolved_po_id} L{row['line_number']}",
                     )
                 )
+                target_zone_id = str(row.get("expected_zone_id") or "")
+                target_zone_ctx = _get_zone_ctx(target_zone_id) if target_zone_id else None
                 line_diffs.append(
                     {
                         "entity_type": "delivery_line",
@@ -384,16 +409,22 @@ def reconcile_delivery(
                         "delivered_qty": 0,
                         "variance": variance,
                         "line_status": "MISSING",
+                        "expected_zone_id": target_zone_id,
+                        "receiving_zone_id": receiving_zone,
+                        "receiving_zone_context": receiving_zone_ctx,
+                        "target_zone_context": target_zone_ctx,
                     }
                 )
 
     cites.extend(ocr_cites)
 
     actions: list[RecommendedAction] = []
+    needs_human_review = False
+    escalated_handoff_id: str | None = None
+    handoff_reason: str | None = None
+    handoff_candidates: list[CandidateOption] = []
     if has_wrong_item:
         verdict = "WRONG_ITEM_HOLD"
-        status = "ACTION_REQUIRED"
-        summary = f"Gate hold on {resolved_po_id}: unexpected item found on packing slip."
         actions.append(
             RecommendedAction(
                 action="HOLD_BOL_AND_FILE_OSD",
@@ -402,6 +433,47 @@ def reconcile_delivery(
                 detail="Do not sign BOL; verify unexpected SKU with vendor.",
             )
         )
+        if observation.ocr_quality < 0.85:
+            needs_human_review = True
+            status = "NEEDS_HUMAN_REVIEW"
+            escalated_handoff_id = f"ho_{uuid.uuid4().hex[:10]}"
+            handoff_reason = (
+                f"Unexpected item detected on {resolved_po_id} with OCR quality {observation.ocr_quality:.2f} < 0.85; "
+                "confirm whether slip text was misread before finalizing gate hold."
+            )
+            handoff_candidates = [
+                CandidateOption(
+                    entity_id=str(r["id"]),
+                    entity_type="po_line",
+                    label=f"{r['asset_tag']} ({r['sku']}) - {r['po_id']} L{r['line_number']}",
+                    score=round(1.0 / max(1, len(po_lines)), 2),
+                    zone_id=str(r["expected_zone_id"]),
+                    po_id=str(r["po_id"]),
+                )
+                for r in po_lines[:5]
+            ]
+            store.create_handoff(
+                handoff_id=escalated_handoff_id,
+                project_id=project_id,
+                tool="reconcile_gate_delivery",
+                reason=handoff_reason,
+                candidates=[c.model_dump() for c in handoff_candidates],
+            )
+            summary = (
+                f"Gate hold on {resolved_po_id}: unexpected item found with low OCR quality "
+                f"({observation.ocr_quality:.2f}); escalated for human confirmation."
+            )
+            actions.append(
+                RecommendedAction(
+                    action="HUMAN_DISAMBIGUATION_REQUIRED",
+                    target=escalated_handoff_id,
+                    requires_approval=True,
+                    detail="Confirm whether unexpected slip item is an OCR misread of an open PO line.",
+                )
+            )
+        else:
+            status = "ACTION_REQUIRED"
+            summary = f"Gate hold on {resolved_po_id}: unexpected item found on packing slip."
     elif has_short:
         verdict = "SHORT_SHIPMENT_HOLD"
         status = "ACTION_REQUIRED"
@@ -468,7 +540,10 @@ def reconcile_delivery(
         status=status,  # type: ignore[arg-type]
         verdict=verdict,  # type: ignore[arg-type]
         confidence=confidence,
-        needs_human_review=False,
+        needs_human_review=needs_human_review,
+        handoff_id=escalated_handoff_id,
+        handoff_reason=handoff_reason,
+        candidates=handoff_candidates,
         summary=summary,
         matched_entities=line_diffs,
         discrepancies=discrepancies,

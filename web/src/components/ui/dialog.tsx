@@ -100,7 +100,7 @@ export function Dialog({
         pointerDownTargetRef.current = null;
       }}
       className={cn(
-        "m-auto w-[min(820px,calc(100vw-2rem))] co-stock-cast p-0 text-sl-ink open:flex open:flex-col outline-none",
+        "m-auto w-[min(820px,calc(100vw-2rem))] co-stock-cast p-0 text-sl-ink open:flex open:flex-col focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-focus)]",
         className
       )}
     >
@@ -120,12 +120,15 @@ export function Dialog({
           disabled={preventClose}
           onClick={onClose}
           aria-label="Close dialog"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center co-btn-card text-sl-ink disabled:opacity-40"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center co-btn-card text-sl-ink disabled:opacity-40"
         >
           <X className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
         </button>
       </div>
-      <div tabIndex={0} className="max-h-[75vh] overflow-auto overscroll-contain p-5 focus-visible:outline-none">
+      <div
+        tabIndex={0}
+        className="max-h-[75vh] overflow-auto overscroll-contain p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--color-focus)]"
+      >
         {children}
       </div>
     </dialog>

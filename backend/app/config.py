@@ -18,6 +18,22 @@ CONFIDENCE_HANDOFF_THRESHOLD = 0.78
 MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25 MB
 
+
+class PayloadTooLargeError(ValueError):
+    """Raised when an uploaded or decoded payload exceeds configured size limits."""
+
+
+class InvalidSelectionError(ValueError):
+    """Raised when a handoff resolution references an invalid or unknown candidate."""
+
+
+class HandoffConflictError(ValueError):
+    """Raised when resolving a handoff conflicts with an existing resolution or key."""
+
+
+class ProjectConflictError(ValueError):
+    """Raised when importing a project collides with reserved or foreign records."""
+
 # Transparent USD per 1M tokens pricing used for cost telemetry
 MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "gemini-3.5-flash-lite": (0.10, 0.40),

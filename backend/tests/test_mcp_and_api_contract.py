@@ -155,14 +155,27 @@ async def test_live_mcp_stdio_server_lists_and_runs_tools(tmp_path: Path, respon
             await session.initialize()
             tools_res = await session.list_tools()
             tool_names = {t.name for t in tools_res.tools}
+            assert len(tool_names) == 7
             assert {
                 "verify_site_equipment",
                 "reconcile_gate_delivery",
                 "process_site_walk_audio",
                 "locate_material",
                 "resolve_human_handoff",
+                "get_zone_context",
                 "list_projects",
-            }.issubset(tool_names)
+            } == tool_names
+
+            zone_res = await session.call_tool(
+                "get_zone_context",
+                {"project_id": "PROJ-HORIZON-DC1", "zone_id": "L2-ELEC-201"},
+            )
+            assert not zone_res.is_error
+            zone_payload = json.loads(zone_res.content[0].text)  # type: ignore[union-attr]
+            jsonschema.validate(instance=zone_payload, schema=response_schema)
+            assert zone_payload["verdict"] == "LOCATED"
+            assert zone_payload["matched_entities"][0]["zone_id"] == "L2-ELEC-201"
+            assert len(zone_payload["matched_entities"][0]["planned_po_items"]) >= 1
 
             verify_res = await session.call_tool(
                 "verify_site_equipment",

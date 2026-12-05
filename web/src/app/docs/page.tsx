@@ -35,9 +35,9 @@ const WORKFLOW_GUIDE = [
     tab: "Site walk",
     tool: "process_site_walk_audio",
     title: "Turn walkdown audio into cited actions",
-    how: "Upload a site-walk .wav recording or submit plain-English field notes inside Site walk.",
+    how: "Upload a site-walk .wav recording, tap Voice note (Mic) or a one-tap quick-note preset, or paste plain-English field notes inside Site walk.",
     outcome:
-      "Personal names scrub to role IDs (SUPT-01, DRIVER-ANON). When a note matches two panels (LP-2A vs. LP-2B), SiteLens pauses cleanly for one-click human confirmation.",
+      "Personal names scrub to role IDs (SUPT-01, DRIVER-ANON). Multi-sentence memos split into timestamped [Note N] segments, and ambiguous panel references pause cleanly for one-click human confirmation.",
   },
   {
     step: "04",
@@ -69,7 +69,12 @@ const MCP_TOOLS = [
   {
     tool: "locate_material",
     input: "project_id, query_tag_or_serial",
-    output: "LOCATED / AMBIGUOUS_HANDOFF / UNMATCHED_FLAG + storage rack bay and target floorplan",
+    output: "LOCATED / AMBIGUOUS_HANDOFF / UNMATCHED_FLAG + storage rack bay, zone context, and target floorplan",
+  },
+  {
+    tool: "get_zone_context",
+    input: "project_id, zone_id",
+    output: "Staged materials, planned PO deliveries, schedule activities, and sibling sheet zones",
   },
   {
     tool: "resolve_human_handoff",
@@ -187,11 +192,17 @@ export default function DocsPage() {
                 </h2>
               </div>
               <p className="text-sm text-sl-secondary leading-relaxed">
-                Click <strong>Registry</strong> or <strong>Import project</strong> above the workbench tabs, switch to <strong>Import project</strong>, and paste a JSON bundle containing your <code className="font-mono text-xs text-sl-ink">project_id</code>, <code className="font-mono text-xs text-sl-ink">zones</code>, <code className="font-mono text-xs text-sl-ink">po_lines</code>, and <code className="font-mono text-xs text-sl-ink">warehouse</code> racks.
+                Click <strong>Registry</strong> or <strong>Import project</strong> above the workbench tabs, switch to <strong>Import project</strong>, and fill in the <strong>Quick-add jobsite form</strong>, upload a <code className="font-mono text-xs text-sl-ink">.json</code> file, or load a sample template containing your <code className="font-mono text-xs text-sl-ink">project_id</code>, <code className="font-mono text-xs text-sl-ink">zones</code>, and <code className="font-mono text-xs text-sl-ink">po_lines</code>.
               </p>
               <p className="text-sm text-sl-secondary leading-relaxed">
-                Imported projects become immediately queryable in the project selector dropdown and across all six Amber MCP tools with inline validation on malformed bundles.
+                Imported projects become immediately queryable in the project selector dropdown and across all seven Amber MCP tools with inline validation on malformed bundles. Watch the whole-site animated walkthrough on the <Link href="/#workbench" className="underline underline-offset-4 text-sl-ink font-medium hover:text-sl-brand">overview page</Link>.
               </p>
+              <div className="border-t border-sl-hairline pt-3 space-y-1.5 text-xs text-sl-secondary leading-relaxed">
+                <div className="font-semibold text-sl-ink">Live Samples Category vs. Real Photos (Camera / Google Search)</div>
+                <p>
+                  The preset bar runs seeded <strong>Live Samples</strong> on Project Horizon (<code className="font-mono text-sl-ink">CH-4B</code>, <code className="font-mono text-sl-ink">PO-4422</code>, <code className="font-mono text-sl-ink">LP-2A/2B</code>, <code className="font-mono text-sl-ink">GEN-01</code>, <code className="font-mono text-sl-ink">glare</code>, <code className="font-mono text-sl-ink">PMP-999</code>), alongside 3 companion seeded sites in the selector (<code className="font-mono text-sl-ink">PROJ-AURORA-FAB</code>, <code className="font-mono text-sl-ink">PROJ-MERIDIAN-T2</code>, <code className="font-mono text-sl-ink">PROJ-SAHYADRI-MED</code>). To test any real <code className="font-mono text-sl-ink">PNG</code>/<code className="font-mono text-sl-ink">JPEG</code>/<code className="font-mono text-sl-ink">WEBP</code> nameplate or packing slip (&le;10 MB) from a phone camera or Google Images: upload directly to trigger <code className="font-mono text-sl-ink">UNMATCHED_FLAG</code> safety if unindexed, or add that asset in <strong>Quick-add jobsite form</strong> first to verify room placement &amp; specs end to end.
+                </p>
+              </div>
             </div>
 
             <div className="lg:col-span-6 co-stock p-6 space-y-4">
@@ -283,7 +294,7 @@ export default function DocsPage() {
                 Connecting Kaya Amber over MCP
               </h2>
               <p className="text-sm text-sl-cmd-mute leading-relaxed">
-                All six SiteLens MCP tools run headlessly over <code className="font-mono text-white">stdio</code> or <code className="font-mono text-white">streamable-http</code> against the identical SQLite service and JSON schema.
+                All seven SiteLens MCP tools run headlessly over <code className="font-mono text-white">stdio</code> or <code className="font-mono text-white">streamable-http</code> against the identical SQLite service and JSON schema.
               </p>
             </div>
 

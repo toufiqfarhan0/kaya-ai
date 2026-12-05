@@ -1,14 +1,12 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   ArrowDownRight,
   ArrowUpRight,
   ChevronDown,
-  Pause,
-  Play,
 } from "lucide-react";
 import { NavBar } from "@/components/ui/nav";
 
@@ -90,7 +88,7 @@ const SPEC_RULES = [
   {
     parameter: "Amber MCP parity",
     value: "stdio / streamable-http",
-    behavior: "All six MCP tools share the same SQLite service and SiteLensResponse schema.",
+    behavior: "All seven MCP tools share the same SQLite service and SiteLensResponse schema.",
   },
 ];
 
@@ -109,7 +107,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "How does Kaya Amber connect over MCP?",
-    a: "SiteLens exposes list_projects, verify_site_equipment, reconcile_gate_delivery, process_site_walk_audio, locate_material, and resolve_human_handoff over MCP stdio and streamable-http using the identical SiteLensResponse JSON envelope and SHA-256 hash.",
+    a: "SiteLens exposes list_projects, verify_site_equipment, reconcile_gate_delivery, process_site_walk_audio, locate_material, get_zone_context, and resolve_human_handoff over MCP stdio and streamable-http using the identical SiteLensResponse JSON envelope and SHA-256 hash.",
   },
   {
     q: "What happens when a chiller lands on the wrong floor?",
@@ -121,7 +119,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Can field teams import their own POs, zones, and warehouse racks?",
-    a: "Yes. Open Registry, choose Import project, and submit a JSON bundle. All six MCP tools query the imported project immediately.",
+    a: "Yes. Open Registry, choose Import project, and use the Quick-add jobsite form or submit a JSON bundle. All seven MCP tools query the imported project immediately.",
   },
   {
     q: "Can a resolved human handoff be accidentally submitted twice?",
@@ -305,22 +303,7 @@ function SpatialTraceSchematic() {
 export default function SiteLensLandingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [activeStageIdx, setActiveStageIdx] = useState<number>(2);
-  const [previewPaused, setPreviewPaused] = useState(false);
-  const [mediaFormat, setMediaFormat] = useState<"video" | "gif">("video");
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const shouldReduceMotion = useReducedMotion();
-
-  function togglePreviewPlayback() {
-    const el = videoRef.current;
-    if (!el) return;
-    if (el.paused) {
-      void el.play();
-      setPreviewPaused(false);
-    } else {
-      el.pause();
-      setPreviewPaused(true);
-    }
-  }
 
   const activeStage = PIPELINE_STAGES[activeStageIdx] ?? PIPELINE_STAGES[0];
 
@@ -368,13 +351,13 @@ export default function SiteLensLandingPage() {
               {/* Left: General Sans display headline + letterpress controls */}
               <div className="lg:col-span-5 min-w-0 space-y-6">
                 <h1 className="font-display font-semibold text-4xl sm:text-5xl lg:text-[62px] tracking-[-0.03em] leading-[1.03] text-sl-ink text-balance break-words">
-                  <span className="block">Verify sites.</span>
-                  <span className="block">Match specs.</span>
-                  <span className="block">Stop rework.</span>
+                  <span className="block">Check sites.</span>
+                  <span className="block">Catch errors.</span>
+                  <span className="block">Avoid rework.</span>
                 </h1>
 
                 <p className="text-[17px] text-sl-secondary leading-[1.6] max-w-[42ch]">
-                  Catch wrong-floor gear, short deliveries, and verbal skips before crews bolt.
+                  Snap equipment photos, delivery slips, or voice notes before work starts.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -382,13 +365,13 @@ export default function SiteLensLandingPage() {
                     href="/workbench"
                     className="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 py-3 co-btn-ink text-sm font-medium whitespace-nowrap"
                   >
-                    Run live inspection
+                    Try live workbench
                   </Link>
                   <a
                     href="#workbench"
                     className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 co-btn-card text-sm font-medium whitespace-nowrap"
                   >
-                    Watch preview
+                    Watch walkthrough
                     <ArrowUpRight className="w-4 h-4 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
                   </a>
                 </div>
@@ -415,34 +398,34 @@ export default function SiteLensLandingPage() {
 
                   <dl className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-sl-hairline-strong border-t border-b border-sl-hairline-strong">
                     <div className="px-0 sm:px-3.5 py-2.5 space-y-0.5 sm:first:pl-0">
-                      <dt className="text-xs text-sl-mute">Rework blocked</dt>
+                      <dt className="text-xs text-sl-mute">Rework saved</dt>
                       <dd className="text-lg font-semibold text-sl-ink tabular-figures">
                         $50K+
                       </dd>
                     </div>
                     <div className="px-0 sm:px-3.5 py-2.5 space-y-0.5">
-                      <dt className="text-xs text-sl-mute">Local / hybrid</dt>
+                      <dt className="text-xs text-sl-mute">Cost per check</dt>
                       <dd className="text-base sm:text-lg font-semibold text-sl-ink tabular-figures whitespace-nowrap">
                         $0.00 / $0.00014
                       </dd>
                     </div>
                     <div className="px-0 sm:px-3.5 py-2.5 space-y-0.5 sm:last:pr-0">
-                      <dt className="text-xs text-sl-mute">Auto-hold gate</dt>
+                      <dt className="text-xs text-sl-mute">Asks human below</dt>
                       <dd className="text-lg font-semibold text-sl-brand tabular-figures">
-                        &lt; 0.78
+                        &lt; 78%
                       </dd>
                     </div>
                   </dl>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                     <span className="text-xs text-sl-mute tabular-figures">
-                      RapidOCR v4 / OpenCV blur / SHA-256
+                      Faces blurred / No guesses / Signed log
                     </span>
                     <Link
                       href="/workbench?scenario=ch4b_wrong_floor"
                       className="inline-flex items-center gap-1.5 min-h-[38px] px-4 py-1.5 co-btn-card text-xs font-medium text-sl-ink whitespace-nowrap"
                     >
-                      Inspect CH-4B proof
+                      Try CH-4B example
                       <ArrowDownRight className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
                     </Link>
                   </div>
@@ -485,96 +468,30 @@ export default function SiteLensLandingPage() {
                   className="w-2.5 h-2.5 rounded-none shrink-0"
                   style={{ backgroundColor: "var(--color-mark)" }}
                 />
-                <span className="font-medium text-sl-ink">Walkthrough capture</span>
-                <span className="text-sl-mute">PROJ-HORIZON-DC1 / CH-4B → PO-4422 → LP-2A</span>
+                <span className="font-medium text-sl-ink">Whole-site walkthrough</span>
+                <span className="text-sl-mute">Landing → Workbench → Docs → Pitch</span>
               </div>
-
-              <div className="flex items-center gap-2">
-                <div
-                  role="group"
-                  aria-label="Preview format"
-                  className="inline-flex rounded-input border border-sl-hairline-strong bg-sl-surface p-0.5 text-xs"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={mediaFormat === "video"}
-                    onClick={() => setMediaFormat("video")}
-                    className={`px-2.5 py-1 rounded-inner font-medium transition-colors ${
-                      mediaFormat === "video"
-                        ? "bg-sl-cmd text-white"
-                        : "text-sl-secondary hover:text-sl-ink"
-                    }`}
-                  >
-                    MP4
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={mediaFormat === "gif"}
-                    onClick={() => setMediaFormat("gif")}
-                    className={`px-2.5 py-1 rounded-inner font-medium transition-colors ${
-                      mediaFormat === "gif"
-                        ? "bg-sl-cmd text-white"
-                        : "text-sl-secondary hover:text-sl-ink"
-                    }`}
-                  >
-                    GIF
-                  </button>
-                </div>
-
-                {mediaFormat === "video" && (
-                  <button
-                    type="button"
-                    onClick={togglePreviewPlayback}
-                    className="inline-flex items-center gap-1.5 min-h-[32px] px-3 py-1 co-btn-card text-xs font-medium text-sl-ink whitespace-nowrap"
-                  >
-                    {previewPaused ? (
-                      <>
-                        <Play className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
-                        Play
-                      </>
-                    ) : (
-                      <>
-                        <Pause className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
-                        Pause
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
+              <span className="text-xs text-sl-mute tabular-figures">Animated GIF preview</span>
             </div>
 
             <div className="bg-sl-plate">
-              {mediaFormat === "video" ? (
-                <video
-                  ref={videoRef}
-                  src="/videos/sitelens-workbench-demo.mp4"
-                  poster="/videos/sitelens-workbench-poster.png"
-                  autoPlay={!shouldReduceMotion}
-                  loop
-                  muted
-                  playsInline
-                  aria-label="Animated walkthrough of the live SiteLens workbench checking CH-4B placement and PO-4422 receiving variance"
-                  className="w-full h-auto block"
-                />
-              ) : (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src="/videos/sitelens-workbench-demo.gif"
-                  alt="Animated GIF walkthrough of the live SiteLens workbench checking CH-4B placement and PO-4422 receiving variance"
-                  width={1280}
-                  height={760}
-                  className="w-full h-auto block"
-                />
-              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/videos/sitelens-workbench-demo.gif"
+                alt="Full walkthrough of SiteLens landing page, live workbench checks, docs, and pitch deck"
+                width={1280}
+                height={760}
+                className="w-full h-auto block"
+              />
             </div>
 
             <figcaption className="border-t border-sl-hairline-strong bg-sl-surface px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-sl-mute">
               <span>
-                Real Chromium capture of <code className="font-mono text-sl-ink">/workbench</code> against FastAPI &amp; SQLite.
+                Recorded walkthrough of <code className="font-mono text-sl-ink">/</code>, <code className="font-mono text-sl-ink">/workbench</code>, <code className="font-mono text-sl-ink">/docs</code>, and <code className="font-mono text-sl-ink">/pitch</code>.
               </span>
               <Link
                 href="/workbench"
-                className="font-medium text-sl-brand-hover hover:underline whitespace-nowrap"
+                className="min-h-[36px] inline-flex items-center font-medium text-sl-brand-hover hover:underline whitespace-nowrap"
               >
                 Open live workbench
               </Link>
@@ -680,8 +597,7 @@ export default function SiteLensLandingPage() {
                   Cited operational checks.
                 </h2>
                 <p className="text-base text-sl-secondary leading-relaxed max-w-[36ch]">
-                  Three workflows anchored to physical field capture, local privacy redaction, and
-                  purchase order truth.
+                  See how SiteLens catches wrong-floor machines, short deliveries, and unclear site notes using your project POs and drawings.
                 </p>
               </div>
 

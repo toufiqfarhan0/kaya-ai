@@ -29,7 +29,8 @@ const MCP_DECK_CARDS = [
   { tool: "reconcile_gate_delivery", detail: "Compares delivered line counts against open POs and prepares OS&D hold notices." },
   { tool: "process_site_walk_audio", detail: "Extracts [mm:ss] schedule deltas and flags ambiguous assets (LP-2A vs. LP-2B)." },
   { tool: "locate_material", detail: "Returns exact rack bay staging coordinates, install sheet, and linked schedule activity." },
-  { tool: "resolve_human_handoff", detail: "Commits human confirmation with unique idempotency_key protection in SQLite." },
+  { tool: "get_zone_context", detail: "Surfaces staged gear, expected POs, schedule float, and nearby sheet zones for any bay." },
+  { tool: "resolve_human_handoff", detail: "Commits human confirm or reject decisions with unique idempotency_key protection." },
   { tool: "list_projects", detail: "Exposes indexed construction sites, PO counts, CAD zone totals, and open handoffs." },
 ];
 
@@ -188,7 +189,7 @@ export default function PitchPage() {
                   </h2>
                 </div>
                 <p className="text-xl text-sl-secondary leading-relaxed max-w-[48ch]">
-                  One daylight field cockpit and six typed MCP tools grounded exclusively in active project SQLite truth.
+                  One daylight field cockpit and seven typed MCP tools grounded exclusively in active project SQLite truth.
                 </p>
               </section>
             )}
@@ -271,7 +272,7 @@ export default function PitchPage() {
                 <div className="space-y-2">
                   <span className="text-xs font-semibold text-sl-brand">MCP server parity</span>
                   <h2 className="font-display font-semibold text-3xl sm:text-4xl text-sl-ink">
-                    Six callable tools shared with Amber.
+                    Seven callable tools shared with Amber.
                   </h2>
                 </div>
                 <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -352,7 +353,7 @@ export default function PitchPage() {
                   Never bolt a chiller on the wrong floor.
                 </h2>
                 <p className="text-base text-sl-secondary leading-relaxed">
-                  Test every Project Horizon scenario interactively or inspect the live Amber MCP payload now.
+                  Try all six Project Horizon live samples interactively, or quick-add your own job site to test real camera or Google-searched nameplate photos end to end.
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <Link

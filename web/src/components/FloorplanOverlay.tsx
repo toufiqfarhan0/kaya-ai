@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
   AlertTriangle,
@@ -146,17 +146,23 @@ function SheetPinCard({
   zoneId,
   coords,
   tone,
+  requestId,
   onInspect,
 }: {
   label: string;
   zoneId: string;
   coords: Coords;
   tone: "danger" | "safe" | "target";
+  requestId?: string;
   onInspect: (item: SheetInspection) => void;
 }) {
   const filename = coords.svg_file.split("/").pop() ?? "M-401.svg";
   const styles = TONE_STYLES[tone];
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [filename, zoneId, requestId]);
 
   return (
     <div className="border border-sl-hairline-strong bg-sl-surface rounded-inner overflow-hidden min-w-0 flex flex-col h-full">
@@ -184,10 +190,10 @@ function SheetPinCard({
             type="button"
             onClick={() => onInspect({ label, zoneId, coords, tone })}
             aria-label={`Inspect ${coords.sheet} full drawing`}
-            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1 co-btn-card text-xs font-medium text-sl-ink whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 co-btn-card text-xs font-medium text-sl-ink whitespace-nowrap shrink-0"
           >
             <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
-            <span className="hidden sm:inline">Sheet</span>
+            <span>Zoom</span>
           </button>
         </HintTooltip>
       </div>
@@ -290,7 +296,7 @@ export function FloorplanOverlay({ result }: Props) {
                 aria-label="Zoom out drawing"
                 disabled={zoomScale <= 1}
                 onClick={() => setZoomScale((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
-                className="inline-flex h-9 w-9 items-center justify-center co-btn-card text-sl-ink disabled:opacity-40"
+                className="inline-flex h-11 w-11 items-center justify-center co-btn-card text-sl-ink disabled:opacity-40"
               >
                 <ZoomOut className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               </button>
@@ -302,7 +308,7 @@ export function FloorplanOverlay({ result }: Props) {
                 aria-label="Zoom in drawing"
                 disabled={zoomScale >= 2.5}
                 onClick={() => setZoomScale((z) => Math.min(2.5, Number((z + 0.5).toFixed(1))))}
-                className="inline-flex h-9 w-9 items-center justify-center co-btn-card text-sl-ink disabled:opacity-40"
+                className="inline-flex h-11 w-11 items-center justify-center co-btn-card text-sl-ink disabled:opacity-40"
               >
                 <ZoomIn className="w-4 h-4" strokeWidth={1.5} aria-hidden="true" />
               </button>
@@ -311,7 +317,7 @@ export function FloorplanOverlay({ result }: Props) {
                   type="button"
                   aria-label="Reset zoom"
                   onClick={() => setZoomScale(1)}
-                  className="inline-flex h-9 items-center gap-1 px-3 co-btn-card text-xs text-sl-secondary whitespace-nowrap"
+                  className="inline-flex h-11 items-center gap-1 px-3 co-btn-card text-xs text-sl-secondary whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
                   Reset
@@ -388,19 +394,21 @@ export function FloorplanOverlay({ result }: Props) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 items-stretch">
           <SheetPinCard
-            key={`obs-${observedZone}-${obsCoords.svg_file}`}
+            key={`${result.request_id}-obs-${observedZone}-${obsCoords.svg_file}`}
             label="Observed on Site"
             zoneId={observedZone}
             coords={obsCoords}
             tone="danger"
+            requestId={result.request_id}
             onInspect={openInspection}
           />
           <SheetPinCard
-            key={`exp-${expectedZone}-${expCoords.svg_file}`}
+            key={`${result.request_id}-exp-${expectedZone}-${expCoords.svg_file}`}
             label="Specified on Drawing"
             zoneId={expectedZone}
             coords={expCoords}
             tone="target"
+            requestId={result.request_id}
             onInspect={openInspection}
           />
         </div>
@@ -447,19 +455,21 @@ export function FloorplanOverlay({ result }: Props) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 items-stretch">
           <SheetPinCard
-            key={`stage-${stageZone}-${storageCoords.svg_file}`}
+            key={`${result.request_id}-stage-${stageZone}-${storageCoords.svg_file}`}
             label="Staged Location"
             zoneId={stageZone}
             coords={storageCoords}
             tone="safe"
+            requestId={result.request_id}
             onInspect={openInspection}
           />
           <SheetPinCard
-            key={`target-${tgtZone}-${targetCoords.svg_file}`}
+            key={`${result.request_id}-target-${tgtZone}-${targetCoords.svg_file}`}
             label="Target Install Zone"
             zoneId={tgtZone}
             coords={targetCoords}
             tone="target"
+            requestId={result.request_id}
             onInspect={openInspection}
           />
         </div>
@@ -493,11 +503,12 @@ export function FloorplanOverlay({ result }: Props) {
       </div>
 
       <SheetPinCard
-        key={`single-${singleZone}-${singleCoords.svg_file}`}
+        key={`${result.request_id}-single-${singleZone}-${singleCoords.svg_file}`}
         label={result.tool === "locate_material" ? "Staged Location" : "Verified Install Zone"}
         zoneId={singleZone}
         coords={singleCoords}
         tone="safe"
+        requestId={result.request_id}
         onInspect={openInspection}
       />
 

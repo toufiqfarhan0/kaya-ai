@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import time
+import uuid
 from pathlib import Path
 
 from app.config import Settings
-from app.db.seed import seed_database
+from app.db.seed import SEEDED_PROJECT_IDS, seed_database
 from app.db.store import SiteLensStore
+from app.engine.confidence import compute_evidence_hash
 from app.engine.delivery_reconciler import reconcile_delivery
 from app.engine.sitewalk_mapper import map_site_walk
 from app.engine.spatial_checker import verify_equipment
@@ -15,12 +17,20 @@ from app.engine.warehouse_locator import (
     locate_warehouse_material,
     resolve_handoff_action,
 )
+from app.engine.zone_context import build_zone_context
 from app.extractors.audio_extractor import extract_audio_observation
 from app.extractors.vision_extractor import (
     extract_delivery_observation,
     extract_equipment_observation,
 )
-from app.models.schemas import ResolveHandoffRequest, SiteLensResponse
+from app.models.schemas import (
+    Citation,
+    PrivacyAudit,
+    RecommendedAction,
+    ResolveHandoffRequest,
+    SiteLensResponse,
+    Telemetry,
+)
 
 
 class SiteLensService:
@@ -35,7 +45,7 @@ class SiteLensService:
                 self.store = seed_database(self.settings.db_path, self.settings.data_dir)
             else:
                 self.store = SiteLensStore(self.settings.db_path)
-                if not self.store.project_exists("PROJ-HORIZON-DC1"):
+                if any(not self.store.project_exists(pid) for pid in SEEDED_PROJECT_IDS):
                     self.store = seed_database(self.settings.db_path, self.settings.data_dir)
 
     def verify_site_equipment(
@@ -126,6 +136,137 @@ class SiteLensService:
         resp = resolve_handoff_action(self.store, req, latency_ms=1)
         resp.telemetry.latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
         return resp
+
+    def get_zone_context(self, project_id: str, zone_id: str) -> SiteLensResponse:
+        """Assemble full staged/planned/schedule/sibling context for a project zone."""
+        t0 = time.perf_counter()
+        request_id = f"sl_{uuid.uuid4().hex[:12]}"
+        models = ["deterministic-entity-linker-v1"]
+        privacy = PrivacyAudit(pii_redacted=False, person_tracking_disabled=True)
+
+        if not self.store.project_exists(project_id):
+            elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
+            return SiteLensResponse(
+                request_id=request_id,
+                tool="get_zone_context",
+                project_id=project_id,
+                status="NO_MATCH",
+                verdict="UNMATCHED_FLAG",
+                confidence=0.0,
+                needs_human_review=True,
+                handoff_reason=f"Unknown project_id '{project_id}'.",
+                summary=f"Project '{project_id}' does not exist in SiteLens registry.",
+                citations=[
+                    Citation(
+                        source_type="project_registry",
+                        doc_id="projects",
+                        ref=f"Lookup failed for project_id={project_id}",
+                    )
+                ],
+                privacy_audit=privacy,
+                telemetry=Telemetry(models_used=models, latency_ms=elapsed_ms, mode="local"),
+                evidence_hash=compute_evidence_hash(
+                    {"request_id": request_id, "project_id": project_id, "zone_id": zone_id}
+                ),
+            )
+
+        zone = self.store.get_zone(project_id, zone_id)
+        if zone is None:
+            elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
+            return SiteLensResponse(
+                request_id=request_id,
+                tool="get_zone_context",
+                project_id=project_id,
+                status="NO_MATCH",
+                verdict="UNMATCHED_FLAG",
+                confidence=0.0,
+                needs_human_review=True,
+                handoff_reason=f"Zone '{zone_id}' not found in project '{project_id}'.",
+                summary=f"Zone '{zone_id}' does not exist in project '{project_id}'.",
+                citations=[
+                    Citation(
+                        source_type="drawing",
+                        doc_id=zone_id,
+                        ref=f"Zone lookup failed in {project_id}",
+                    )
+                ],
+                privacy_audit=privacy,
+                telemetry=Telemetry(models_used=models, latency_ms=elapsed_ms, mode="local"),
+                evidence_hash=compute_evidence_hash(
+                    {"request_id": request_id, "project_id": project_id, "zone_id": zone_id}
+                ),
+            )
+
+        ctx = build_zone_context(self.store, project_id, str(zone["zone_id"]))
+        cites: list[Citation] = [
+            Citation(
+                source_type="drawing",
+                doc_id=str(zone["sheet"]),
+                ref=f"{zone['zone_id']} ({zone['name']}, Grid {zone['grid']})",
+                url_or_path=str(zone["svg_file"]),
+            )
+        ]
+        for w in ctx["staged_here"][:3]:
+            cites.append(
+                Citation(
+                    source_type="warehouse",
+                    doc_id=str(w["inventory_id"]),
+                    ref=f"{w['asset_tag']} at {w['rack_or_bay']} ({w['status']})",
+                )
+            )
+        for po in ctx["planned_po_items"][:3]:
+            cites.append(
+                Citation(
+                    source_type="purchase_order",
+                    doc_id=str(po["po_id"]),
+                    ref=f"Line {po['line_number']} ({po['asset_tag']}, status={po['po_status']})",
+                )
+            )
+        for act in ctx["schedule_activities"][:3]:
+            cites.append(
+                Citation(
+                    source_type="schedule",
+                    doc_id=str(act["activity_id"]),
+                    ref=f"{act['title']} (status={act['status']}, float={act['float_days']}d)",
+                )
+            )
+
+        actions: list[RecommendedAction] = []
+        at_risk = [a for a in ctx["schedule_activities"] if str(a.get("status", "")).upper() in {"CRITICAL", "AT_RISK"}]
+        if at_risk:
+            act_ids = ", ".join(str(a["activity_id"]) for a in at_risk[:3])
+            actions.append(
+                RecommendedAction(
+                    action="PRIORITIZE_ZONE_READINESS",
+                    target=str(zone["zone_id"]),
+                    requires_approval=False,
+                    detail=f"Schedule activities at risk in {zone['zone_id']}: {act_ids}.",
+                )
+            )
+
+        elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
+        return SiteLensResponse(
+            request_id=request_id,
+            tool="get_zone_context",
+            project_id=project_id,
+            status="OK",
+            verdict="LOCATED",
+            confidence=1.0,
+            needs_human_review=False,
+            summary=(
+                f"Zone {ctx['zone_id']} ({ctx['zone_name']}, {ctx['sheet']} Grid {ctx['grid']}): "
+                f"{len(ctx['staged_here'])} staged item(s), {len(ctx['planned_po_items'])} planned PO item(s), "
+                f"{len(ctx['schedule_activities'])} schedule activity(ies)."
+            ),
+            matched_entities=[{"entity_type": "zone_context", **ctx}],
+            citations=cites,
+            recommended_actions=actions,
+            privacy_audit=privacy,
+            telemetry=Telemetry(models_used=models, latency_ms=elapsed_ms, mode="local"),
+            evidence_hash=compute_evidence_hash(
+                {"request_id": request_id, "project_id": project_id, "zone_id": ctx["zone_id"]}
+            ),
+        )
 
     def run_demo_scenario(self, scenario_id: str) -> SiteLensResponse:
         """Execute a live pipeline against a real synthetic Project Horizon fixture."""

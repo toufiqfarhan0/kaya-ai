@@ -54,16 +54,16 @@ export function McpInspectorDrawer({ result }: Props) {
           aria-expanded={open}
           aria-controls={`${drawerId}-panel`}
           onClick={() => setOpen((prev) => !prev)}
-          className="flex flex-1 flex-wrap items-center justify-between gap-2 min-h-[40px] text-left rounded-inner px-1 -mx-1 hover:text-sl-brand whitespace-nowrap transition-colors duration-150"
+          className="flex flex-1 flex-wrap items-center justify-between gap-2 min-h-[44px] min-w-0 text-left rounded-inner px-1 -mx-1 hover:text-sl-brand transition-colors duration-150"
         >
-          <span className="inline-flex items-center gap-2.5 min-w-0">
+          <span className="inline-flex flex-wrap items-center gap-2.5 min-w-0">
             <span
               aria-hidden="true"
               className="w-7 h-7 rounded-inner bg-sl-cmd text-white flex items-center justify-center shrink-0"
             >
               <Terminal className="w-3.5 h-3.5 text-sl-brand-bright" strokeWidth={1.75} />
             </span>
-            <span className="text-sm font-medium text-sl-ink">
+            <span className="text-sm font-medium text-sl-ink break-words">
               Amber MCP Contract Output{" "}
               <span className="text-xs font-normal text-sl-mute">({result.tool})</span>
             </span>
@@ -93,7 +93,7 @@ export function McpInspectorDrawer({ result }: Props) {
             type="button"
             aria-label="Copy MCP JSON payload"
             onClick={() => void handleCopyJson()}
-            className="inline-flex items-center justify-center h-9 px-3 gap-1.5 co-btn-card text-xs font-medium text-sl-ink whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center min-h-[44px] px-3 gap-1.5 co-btn-card text-xs font-medium text-sl-ink whitespace-nowrap shrink-0"
           >
             {copiedJson ? (
               <Check className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
@@ -106,7 +106,7 @@ export function McpInspectorDrawer({ result }: Props) {
             type="button"
             aria-label="Open MCP JSON dialog"
             onClick={() => setModalOpen(true)}
-            className="inline-flex items-center justify-center h-9 w-9 co-btn-card text-sl-ink shrink-0"
+            className="inline-flex items-center justify-center h-11 w-11 co-btn-card text-sl-ink shrink-0"
           >
             <Expand className="w-3.5 h-3.5" strokeWidth={1.5} aria-hidden="true" />
           </button>

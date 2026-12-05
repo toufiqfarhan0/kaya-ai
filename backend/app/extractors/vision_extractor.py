@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import re
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -15,17 +16,20 @@ import numpy as np
 from PIL import Image
 from rapidocr_onnxruntime import RapidOCR
 
-from app.config import MAX_IMAGE_BYTES, Settings, resolve_safe_fixture_path
+from app.config import MAX_IMAGE_BYTES, PayloadTooLargeError, Settings, resolve_safe_fixture_path
 from app.engine.delivery_reconciler import DeliveredSlipLine, DeliveryObservation
 from app.engine.spatial_checker import EquipmentObservation
-from app.privacy.sanitizer import sanitize_image_bytes
+from app.privacy.sanitizer import sanitize_image_bytes, warmup_privacy_cascades
 
 logger = logging.getLogger("sitelens.vision")
 _OCR_INSTANCE: RapidOCR | None = None
+_OCR_LOCK = threading.Lock()
 
 _TAG_RE = re.compile(
     r"\b(?!PO-\d|SUB-\d|ACT-\d|REV-\d|ISO-\d|UL-\d|SN-\d)"
-    r"(CH-\d+[A-Z]?|GEN-\d+|SWB-[A-Z0-9]+|LP-\d+[A-Z]?|PMP-\d+|LUG-KIT-\d+A?|HGR-[A-Z0-9-]+|[A-Z]{2,8}-\d{1,4}[A-Z]?)\b",
+    r"(CH-\d+[A-Z]?|GEN-(?:MED-)?\d+[A-Z]?|SWB-[A-Z0-9]+|LP-\d+[A-Z]?|PUMP-[A-Z0-9]+|"
+    r"AHU-\d+[A-Z]?|UPS-\d+[A-Z]?|XFMR-\d+[A-Z]?|SCRUB-\d+[A-Z]?|N2-SKID-\d+[A-Z]?|"
+    r"ATS-ICU-\d+[A-Z]?|PMP-\d+|LUG-KIT-\d+A?|HGR-[A-Z0-9-]+|[A-Z]{2,8}-\d{1,4}[A-Z]?)\b",
     re.I,
 )
 _SERIAL_RE = re.compile(r"(?:SERIAL\s*NO|SERIAL|S\s*/\s*N)\s*[:#]?\s*([A-Z0-9]{6,16})", re.I)
@@ -37,7 +41,9 @@ _VOLT_RE = re.compile(
 _PO_RE = re.compile(r"(PO-(?:[A-Z]{2,6}-\d{1,6}|\d{3,6}))(?=\D|$)", re.I)
 _SKU_RE = re.compile(r"\b([A-Z]{2,5}-[A-Z0-9]{2,8}(?:-[A-Z0-9]{1,8})?)\b")
 _ZONE_RE = re.compile(
-    r"(L[234]-[A-Z0-9-]+|YARD-PAD-\d+|GATE-B-RECEIVING|WH-RACK-B\d+|ROOM\s*\d{3}|NORTH\s*PAD)",
+    r"(L[234]-[A-Z0-9-]+|MER-[A-Z0-9-]+|AUR-[A-Z0-9-]+|SAH-[A-Z0-9-]+|"
+    r"YARD-PAD-\d+|GATE-B-RECEIVING|WH-RACK-B\d+|BAY-[A-Z0-9-]+|"
+    r"ROOM\s*\d{3}|NORTH\s*PAD|CONCOURSE\s*ROOF|CLEANROOM\s*BAY\s*[A-Z0-9]+|SWITCHROOM\s*[A-Z0-9]+)",
     re.I,
 )
 
@@ -52,8 +58,26 @@ def _as_clean_str(val: Any) -> str | None:
 def _get_ocr() -> RapidOCR:
     global _OCR_INSTANCE
     if _OCR_INSTANCE is None:
-        _OCR_INSTANCE = RapidOCR()
+        with _OCR_LOCK:
+            if _OCR_INSTANCE is None:
+                _OCR_INSTANCE = RapidOCR()
     return _OCR_INSTANCE
+
+
+def is_ocr_ready() -> bool:
+    """Return True once the RapidOCR singleton has finished initializing."""
+    return _OCR_INSTANCE is not None
+
+
+def warmup_vision_models() -> bool:
+    """Pre-load RapidOCR and OpenCV Haar face cascades safely during startup."""
+    try:
+        _get_ocr()
+        cascades_ok = warmup_privacy_cascades()
+        return is_ocr_ready() and cascades_ok
+    except Exception as exc:
+        logger.warning("Vision model warmup failed: %s", exc)
+        return False
 
 
 def load_input_bytes(
@@ -72,7 +96,7 @@ def load_input_bytes(
         if safe_path is not None:
             data = safe_path.read_bytes()
             if len(data) > max_bytes:
-                raise ValueError(f"Input file exceeds {max_bytes} bytes limit")
+                raise PayloadTooLargeError(f"Input file exceeds {max_bytes} bytes limit")
             return data, safe_path.name
 
     try:
@@ -80,7 +104,7 @@ def load_input_bytes(
     except (binascii.Error, ValueError) as exc:
         raise FileNotFoundError(f"Input path does not exist and is not valid base64: {exc}") from exc
     if len(decoded) > max_bytes:
-        raise ValueError(f"Base64 payload exceeds {max_bytes} bytes limit")
+        raise PayloadTooLargeError(f"Base64 payload exceeds {max_bytes} bytes limit")
     return decoded, "uploaded_capture.png"
 
 

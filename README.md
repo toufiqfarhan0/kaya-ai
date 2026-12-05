@@ -1,270 +1,280 @@
-# SiteLens
+<p align="center">
+  <a href="#four-checks-one-truth"><img src="web/public/videos/sitelens-workbench-demo.gif" alt="SiteLens: Amber's contextual eyes and ears on the job site — whole-site Chromium walkthrough across Landing, Live Workbench, Docs, and Pitch Deck" width="100%"></a>
+</p>
 
-On a 12MW hyperscale data center build, a field crew bolts a 4-ton chiller down in Plant Room 302 instead of the Level 4 penthouse, signs a Bill of Lading at Gate B with two 400A lug kits missing, or leaves panelboard ambiguity (`LP-2A` vs `LP-2B`) buried inside a voice memo. By the time anyone opens six disconnected ERP, BIM, and PDF tools, the crane is gone and rework costs \$50,000+ plus weeks of schedule slip.
+<p align="center">
+  <img src="https://img.shields.io/badge/Kaya%20Grand%20Challenge-Track%2002%20Contextual%20Intelligence-F06A3D?style=for-the-badge&labelColor=141413" alt="Kaya AI Grand Challenge Track 02">
+  <img src="https://img.shields.io/badge/Amber%20MCP-7%20Tools-141413?style=for-the-badge&labelColor=57534E" alt="7 Amber MCP Tools">
+  <img src="https://img.shields.io/badge/Local%20OCR-%240.00%20%2F%20run-2E7D32?style=for-the-badge&labelColor=141413" alt="Local OCR $0.00/run">
+  <img src="https://img.shields.io/badge/100x%20verify-4%2F4%20invariants%20hold-1D4ED8?style=for-the-badge&labelColor=141413" alt="4 of 4 verified invariants holding">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FAF9F5?style=for-the-badge&labelColor=141413" alt="MIT license"></a>
+</p>
 
-That is why we built **SiteLens**: **Amber’s contextual eyes and ears on the job site** for **Kaya AI Grand Challenge: The Dawn of Superintelligence (Edition 2) — Track 02: Contextual Intelligence**. Snap an equipment nameplate, packing slip, or site-walk voice note — SiteLens blurs worker faces locally with OpenCV, extracts text via `RapidOCR` + optional Gemini Flash Lite, checks deterministic SQLite POs/submittals/drawings, escalates below `0.78` confidence instead of guessing, and returns cited structured JSON (`SiteLensResponse` + SHA-256 `evidence_hash`) identically over REST and a 6-tool **Model Context Protocol (MCP)** server for Amber.
+<p align="center">
+  <b><a href="#four-checks-one-truth">▶ Four live checks</a></b>
+  &nbsp;·&nbsp; <a href="#what-it-does">What it does</a>
+  &nbsp;·&nbsp; <a href="#by-the-numbers">By the numbers</a>
+  &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
+  &nbsp;·&nbsp; <a href="#run-it-yourself">Run it</a>
+  &nbsp;·&nbsp; <a href="#repo-map">Repo map</a>
+  &nbsp;·&nbsp; <a href="./PITCH_DECK.md">Pitch deck</a>
+</p>
 
-Run locally via [Quick start](#quick-start), jump straight to [Judge SiteLens in 60–90 seconds](#judge-sitelens-in-6090-seconds), explore the [Interactive Pitch Deck](./PITCH_DECK.md), or follow the [Demo Video Script](./DEMO_SCRIPT.md). *(Add your live Vercel URL and YouTube/Loom demo link before Round 1 Devpost submission.)*
+<br>
 
----
+> **"Chiller CH-4B is bolted down in Room 302. Wait — Drawing M-401 puts it on Level 4."**<br>
+> By the time someone cross-checks six PDFs, the submittal, and the PO line, the crane is gone and rework costs **\$50,000+** plus weeks of schedule slip.
 
-## Table of contents
+**SiteLens** is **Amber’s contextual eyes and ears on the job site**, built for **Kaya AI Grand Challenge: The Dawn of Superintelligence (Edition 2) — Track 02: Contextual Intelligence**.
 
-- [What it is](#what-it-is)
-- [Who it is for](#who-it-is-for)
-- [Track 02 — Contextual Intelligence](#track-02--contextual-intelligence)
-- [Important links and surfaces](#important-links-and-surfaces)
-- [Screenshots and live walkthroughs](#screenshots-and-live-walkthroughs)
-- [Project Horizon reference plates](#project-horizon-reference-plates)
-- [Built with](#built-with)
-- [Prerequisites](#prerequisites)
-- [Quick start](#quick-start)
-- [Judge SiteLens in 60–90 seconds](#judge-sitelens-in-6090-seconds)
-  - [The failures SiteLens catches](#the-failures-sitelens-catches)
-  - [Deterministic pipeline (`0.78` hold gate)](#deterministic-pipeline-078-hold-gate)
-- [Zero-hallucination, privacy, and idempotency guarantees](#zero-hallucination-privacy-and-idempotency-guarantees)
-- [Amber MCP server (6 tools)](#amber-mcp-server-6-tools)
-  - [Connecting Amber (`stdio` and `streamable-http`)](#connecting-amber-stdio-and-streamable-http)
-- [HTTP API](#http-api)
-- [Benchmarks and verification suite](#benchmarks-and-verification-suite)
-- [Configuration](#configuration)
-- [Deployment (Render and Vercel)](#deployment-render-and-vercel)
-- [Repository layout](#repository-layout)
-- [What’s next (Round 2)](#whats-next-round-2)
-- [Team and license](#team-and-license)
+Think of it in simple terms: **Amber already holds every office spreadsheet** (Purchase Orders, Submittals, Building Drawings, Schedules, and Warehouse lists), **but she cannot see or hear the construction site.** SiteLens gives Amber physical sight and hearing—snap an equipment nameplate, packing slip, or site-walk voice memo, and SiteLens blurs worker faces locally with OpenCV, extracts text via offline `RapidOCR` (+ optional `gemini-3.5-flash-lite`), links strictly against SQLite truth tables, stops below `0.78` confidence to ask a human instead of guessing, and returns cited SHA-256 receipts (`SiteLensResponse`) identically over REST and a 7-tool **Model Context Protocol (MCP)** server for Amber.
 
----
+<br>
 
-## What it is
+## Four checks, one truth *(Live Samples Category)*
 
-SiteLens is a **grounded multimodal field verification workbench and headless MCP service** backed by SQLite truth tables for **Project Horizon (`PROJ-HORIZON-DC1`)** — plus any custom construction site JSON bundle imported live (BYOD).
+<a href="#how-anyone-can-use-it"><img src="assets/sitelens-workflows.png" alt="Four live SiteLens workbench workflows: CH-4B spatial hold, PO-4422 gate delivery shortage, LP-2A/LP-2B site-walk disambiguation, and SWB-M1 warehouse rack locate with zone context." width="100%"></a>
 
-From one capture (image, audio `.wav`/transcript, or tag query), SiteLens outputs:
+<sub>Real Chromium captures from <a href="http://127.0.0.1:3000/workbench"><code>/workbench</code></a> running the seeded <b>Live Samples Category</b> on Project Horizon (<code>PROJ-HORIZON-DC1</code>) — zero confidential data, all results backed live by FastAPI + SQLite.</sub>
 
-- **Deterministic cited verdicts** (`WRONG_LOCATION_CRITICAL`, `VERIFIED_MATCH`, `SPEC_MISMATCH`, `SHORT_SHIPMENT_HOLD`, `WRONG_ITEM_HOLD`, `AMBIGUOUS_HANDOFF`, `UNMATCHED_FLAG`, `CONTAINS_AMBIGUITIES_REVIEW`, `ACTIONS_EXTRACTED`, `LOCATED`) backed strictly by indexed PO lines, CAD drawing coordinates, submittals, schedules, and warehouse racks
-- **Side-by-side vector CAD floorplan pins** (`M-301` Observed vs `M-401` Specified) with interactive zoom inspection and pan/grid coordinates
-- **Gate delivery diff tables** (`DeliveryDiffTable`) calculating exact per-line receipt ratios and negative/over variances with one-click OS&D notice clipboard export
-- **Privacy-scrubbed Amber MCP receipts** signed with SHA-256 `evidence_hash`, model cost/token telemetry, and atomic idempotent human handoff confirmation locks
+## How anyone can use it *(Live Samples vs. Real Photos & Google Search)*
 
-Generic LLM wrappers guess a PO number when glare hides two characters. SiteLens **never** guesses: low OCR quality (`< 0.78`), confidence below threshold, or multi-item ambiguity pauses execution at `NEEDS_HUMAN_REVIEW` and logs candidate options for operator or PM confirmation.
+SiteLens works both for **instant evaluation (Live Samples Category)** and for **any real job-site photo or delivery slip** (`PNG`, `JPEG`, `WEBP`, or `MPO`, up to `10 MB`):
 
----
+1. **Test immediately with Live Samples (`Project Horizon`):** Open [`/workbench`](http://127.0.0.1:3000/workbench) and click any preset card (**Chiller CH-4B in Room 302**, **Gate B slip PO-4422**, **Level 2 site-walk memo**, **Generator GEN-01**, **Blurry nameplate**, or **Unknown pump PMP-999**) — or run **Locate (`SWB-M1` / `LP-2A`)**.
+2. **Test real photos from a phone camera or Google Images:** Search Google Images for e.g. `"Trane chiller nameplate"`, `"Caterpillar generator nameplate"`, `"HVAC data plate"`, or `"construction packing slip example"`, then choose one of two paths:
+   - **Upload directly to Project Horizon (see zero-hallucination protection):** If a photo’s serial/tag is not in Project Horizon’s POs, SiteLens refuses to invent a match and flags `Unknown Equipment — Flag for PM` (`UNMATCHED_FLAG`).
+   - **Test end-to-end with your own site (`+ Import project → Quick-add jobsite form`):** Type the tag/model/room from your real Google/camera photo in the guided 15-second form (no JSON required), switch to your project, and upload the photo — SiteLens matches it when the room hint matches, or triggers **`WRONG_LOCATION_CRITICAL`** if you enter a wrong room!
 
-## Who it is for
+## What it does
 
-- **Field Superintendents & Rigging Leads** — verify heavy chillers, switchgear, and standby generators against structural/MEP drawings (`M-301`, `M-401`, `YARD-01`) right on a phone or tablet before bolting hardware down.
-- **Gate Receiving Clerks & Logistics Coordinators** — compare paper delivery slips against remaining open PO balances before signing a Bill of Lading (`PO-4422`) and draft an auditable OS&D claim in one click.
-- **Project Managers & Commissioning Teams** — resolve ambiguous field decisions (`LP-2A` vs `LP-2B`), import custom project PO/drawing bundles via `Registry / Import project`, and audit every SHA-256 trail.
-- **Kaya Amber (Track 01 / Multi-Agent Orchestrator)** — call all six SiteLens verification tools headlessly over official MCP (`stdio` or `streamable-http`) with identical `SiteLensResponse` schemas.
+<table>
+<tr>
+<th width="50%" align="left">In the field, on any phone or desktop</th>
+<th width="50%" align="left">For Kaya Amber, over MCP & REST</th>
+</tr>
+<tr valign="top">
+<td>
 
----
+- **Verify gear before bolting:** upload or snap a chiller/generator/panelboard nameplate; see side-by-side SVG sheets (`M-301` Observed vs `M-401` Specified), submittal requirements (`key_specs`), and plain-English **Who / When / Action** crew instructions
+- **Catch short deliveries at the gate:** reconcile paper packing slips (`PO-4422`) against remaining open quantities with per-line receipt bars and one-click OS&D claim export
+- **Turn site-walk memos into schedule updates:** drop `.wav` audio, pick a quick-note preset, or use voice dictation — SiteLens extracts `[mm:ss]` schedule deltas and pauses on ambiguous panels (`LP-2A` vs `LP-2B`)
+- **Find staging racks & zone context:** query any tag, PO, or unstaged item (`SWB-M1`, `LP-2A`) to see rack coordinates, install room pins, and **"What else is here & planned next"**
+- **Zero-JSON project onboarding:** import a custom construction site using the guided **Quick-add jobsite form**, template, or `.json` file
 
-## Track 02 — Contextual Intelligence
+</td>
+<td>
 
-Track 02 asks for an agent that knows **what is physically on site, what was said, and where equipment sits**, returning outputs a field worker can act on tomorrow while Amber relies on its structured contract. How SiteLens fulfills every requirement:
+- **7 identical MCP tools + REST endpoints:** `verify_site_equipment`, `reconcile_gate_delivery`, `process_site_walk_audio`, `locate_material`, `resolve_human_handoff`, `get_zone_context`, and `list_projects` (`stdio` & `streamable-http` on `:8001/mcp`)
+- **Closed-world SQLite linking:** searches strictly inside the active project’s indexed PO lines, submittals, schedules, and drawings — unknown items (`PMP-999`) return `UNMATCHED_FLAG` instead of inventing a PO
+- **Local privacy filter:** OpenCV Haar frontal + profile face blur, lossless EXIF byte stripping, and name/email/phone scrubbing to role tokens (`SUPT-01`, `ELEC-LEAD-02`, `DRIVER-ANON`)
+- **Explicit `0.78` escalation gate:** low OCR readability (`0.05` on glare), unexpected items (`ocr < 0.85`), or tied panel scores lock at `NEEDS_HUMAN_REVIEW`
+- **Atomic audit receipts:** every run emits SHA-256 `evidence_hash`, model latency/cost telemetry, and `UNIQUE idempotency_key` replay protection (`CONFIRM_ACTION`, `CONFIRM_LOCATION`, or `REJECT_FLAG`)
 
-1. **Physical reality first:** Grounds visual captures (`ch4b_room302.png`, `gen01_yard.png`, `po4422_slip_short.png`, real uploaded nameplate photos) against CSI MasterFormat 2020 equipment specs and four vector SVG floorplan plates (`M-301.svg`, `M-401.svg`, `E-201.svg`, `YARD-01.svg`).
-2. **Closed-world SQLite linker (`NO_MATCH -> UNMATCHED_FLAG`):** [`entity_linker.py`](backend/app/engine/entity_linker.py) searches strictly inside the active project’s indexed tables. Unknown equipment (`PMP-999`) flags `UNMATCHED_FLAG` rather than inventing a synthetic PO.
-3. **Privacy-by-design (`privacy_audit`):** [`sanitizer.py`](backend/app/privacy/sanitizer.py) runs OpenCV Haar frontal face blurring on every uploaded image, strips EXIF bytes, scrubs personal names/emails/phones in both OCR boxes and caller hints into role IDs (`SUPT-01`, `DRIVER-ANON`, `PM-01`), and guarantees zero worker tracking.
-4. **Identical Web + MCP Contract:** Every FastAPI endpoint and MCP tool routes through [`SiteLensService`](backend/app/service.py) and conforms to [`schemas/sitelens_response.schema.json`](schemas/sitelens_response.schema.json).
+</td>
+</tr>
+</table>
 
----
+<table>
+<tr>
+<td width="50%"><img src="assets/sitelens-desktop.png" alt="Live Workbench showing CH-4B Critical Hold, M-301 vs M-401 dual CAD floorplan overlay, crew guidance, ZoneContextCard, and cited PO/Submittal/OCR sources" width="100%"></td>
+<td width="50%"><img src="assets/sitelens-po4422.png" alt="Gate B Delivery Diff Table flagging PO-4422 LUG-KIT-400A -2 short with one-click OS&D claim copy" width="100%"></td>
+</tr>
+<tr>
+<td align="center"><sub><code>/workbench</code> — Wrong-floor hold (<code>CH-4B</code>), dual CAD overlay & zone context</sub></td>
+<td align="center"><sub><code>PO-4422</code> — Gate shortage diff table & crew guidance</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/sitelens-docs.png" alt="User & Amber MCP Docs page showing local quick-start and all 7 MCP tools" width="100%"></td>
+<td width="50%"><img src="assets/sitelens-pitch-slide8.png" alt="9-Slide Interactive Pitch Deck showing Project Horizon architectural proof plates" width="100%"></td>
+</tr>
+<tr>
+<td align="center"><sub><code>/docs</code> — Local launch & 7-tool Amber MCP contract reference</sub></td>
+<td align="center"><sub><code>/pitch</code> — Interactive 9-slide Track 02 deck (keyboard navigable)</sub></td>
+</tr>
+</table>
 
-## Important links and surfaces
+<details>
+<summary><b>More views: Landing Hero, Docs, Mobile (390px), and Project Horizon reference plates</b></summary>
+<br>
 
-| Surface / Artifact | Where |
-| --- | --- |
-| **Landing & Walkthrough Preview (`/`)** | `http://127.0.0.1:3000/` ([page.tsx](web/src/app/page.tsx)) |
-| **Interactive Live Workbench (`/workbench`)** | `http://127.0.0.1:3000/workbench` ([workbench/page.tsx](web/src/app/workbench/page.tsx)) |
-| **User & Amber MCP Guide (`/docs`)** | `http://127.0.0.1:3000/docs` ([docs/page.tsx](web/src/app/docs/page.tsx)) |
-| **Interactive 9-Slide Pitch Deck (`/pitch`)** | `http://127.0.0.1:3000/pitch` ([pitch/page.tsx](web/src/app/pitch/page.tsx)) |
-| **FastAPI Health & OpenAPI Docs** | `http://127.0.0.1:8000/api/v1/health` · `http://127.0.0.1:8000/docs` ([main.py](backend/app/main.py)) |
-| **Amber MCP Streamable HTTP Endpoint** | `http://127.0.0.1:8001/mcp` ([mcp_server.py](backend/app/mcp_server.py)) |
-| **Response JSON Contract** | [`schemas/sitelens_response.schema.json`](schemas/sitelens_response.schema.json) |
-| **Dataset Provenance (`Project Horizon`)** | [`data/project_horizon/SOURCES.md`](data/project_horizon/SOURCES.md) |
-| **Pitch Script & 9-Slide Deck** | [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) · [`PITCH_DECK.md`](PITCH_DECK.md) |
-| **Live Deployed App / Video (Owner to fill)** | `[Add Vercel URL after deploy]` · `[Add YouTube/Loom URL]` |
-
----
-
-## Screenshots and live walkthroughs
-
-### Animated end-to-end `/workbench` walkthrough (real Chromium capture)
-
-![Animated GIF walkthrough of SiteLens /workbench checking CH-4B placement, M-301 CAD sheet inspection, PO-4422 short delivery, and Level 2 site-walk disambiguation](web/public/videos/sitelens-workbench-demo.gif)
-
-*(High-bitrate `MP4` and static poster are served at [`web/public/videos/sitelens-workbench-demo.mp4`](web/public/videos/sitelens-workbench-demo.mp4) and [`web/public/videos/sitelens-workbench-poster.png`](web/public/videos/sitelens-workbench-poster.png) directly on the landing hero preview section.)*
-
-### Product views across desktop and `390px` mobile
-
-| Landing Hero & Inspection Sheet (`/`) | Live Workbench — `CH-4B` Wrong-Floor Hold (`/workbench`) |
+| Landing Hero (`/`) | Mobile Field View (`390×844`) |
 | :---: | :---: |
-| ![SiteLens Landing Hero](assets/sitelens-landing-desktop.png) | ![SiteLens Live Workbench CH-4B Wrong Floor](assets/sitelens-desktop.png) |
+| ![SiteLens Landing Hero](assets/sitelens-landing-desktop.png) | ![SiteLens 390px Mobile Workbench](assets/sitelens-mobile.png) |
 
-| Gate Receiving Short-Shipment Diff (`PO-4422`) | User & Amber MCP Docs (`/docs`) |
-| :---: | :---: |
-| ![SiteLens PO-4422 Short Shipment Hold](assets/sitelens-po4422.png) | ![SiteLens Docs and MCP Tool Reference](assets/sitelens-docs.png) |
-
-| Hackathon Pitch Deck — Evidence Slide (`/pitch`) | Mobile Field Capture (`390px`) |
-| :---: | :---: |
-| ![SiteLens Pitch Slide 8](assets/sitelens-pitch-slide8.png) | ![SiteLens 390px Mobile View](assets/sitelens-mobile.png) |
-
----
-
-## Project Horizon reference plates
-
-Four architectural site zones modeled across **Project Horizon (`PROJ-HORIZON-DC1`)**, each pinned directly to its SVG floorplan (`M-401`, `Gate B / PO-4422`, `E-201`, `YARD-01`) and `aspect-[16/9]` cards on `/`, `/docs`, and `/pitch`:
-
-| Level 4 North Penthouse (`M-401 Grid C4` — `CH-4B`) | Gate B Receiving Courtyard (`PO-4422` Lug Kits) |
+| Level 4 Penthouse (`M-401 Grid C4` · `CH-4B`) | Gate B Receiving Courtyard (`PO-4422`) |
 | :---: | :---: |
 | ![Level 4 North Penthouse Mechanical Bay](web/public/images/chiller-bay-warm.jpg) | ![Gate B Receiving Bay](web/public/images/gate-receiving-daylight.jpg) |
 
-| Level 2 Electrical Room (`E-201` — `LP-2A` / `LP-2B`) | North Generator Yard Pad 01 (`YARD-01` — `GEN-01` / `PO-4421`) |
+| Level 2 Electrical Room (`E-201` · `LP-2A`/`2B`) | North Generator Yard Pad (`YARD-01` · `GEN-01`) |
 | :---: | :---: |
 | ![Level 2 Electrical Panel Room](web/public/images/electrical-panel-room-warm.jpg) | ![North Generator Yard Pad 01](web/public/images/generator-yard-warm.jpg) |
 
----
+</details>
 
-## Built with
+## By the numbers
 
-| Layer | Technology | Role in SiteLens |
+Measured locally against our **Live Samples Category** (`Project Horizon`) on running `127.0.0.1:8000`, `127.0.0.1:8001/mcp`, `127.0.0.1:3000`, plus automated `pytest`, `vitest`, Playwright, and `100x verify`:
+
+<table>
+<tr>
+<td align="center" width="25%"><h2>22–60 ms</h2>for SQLite zone context & material locate; <code>1.86–3.97 s</code> warm local OCR<br><sub><code>ocr_ready: true</code> at startup · <code>$0.00 / run</code></sub></td>
+<td align="center" width="25%"><h2>7 / 7</h2><b>Live Samples Category</b> scenarios pass end-to-end across vision, slip, audio & rack locate<br><sub><code>python -m app.db.benchmark</code></sub></td>
+<td align="center" width="25%"><h2>&lt; 0.78</h2>auto-hold confidence threshold; <code>0</code> fabricated POs on unknown/glare gear<br><sub><code>0.05</code> glare · <code>0.2469</code> unknown · <code>0.68</code> walkdown</sub></td>
+<td align="center" width="25%"><h2>48 + 14 + 2</h2><code>pytest</code>, <code>vitest</code>, and Playwright E2E specs + <code>4/4</code> verified invariants hold<br><sub><code>mypy --strict</code> 25 files · <code>0</code> sloplint fails</sub></td>
+</tr>
+</table>
+
+Same Track 02 benchmark run: wrong-floor `CH-4B` confidence `0.9644`, verified pad `GEN-01` `0.9624`, short-shipment `PO-4422` `0.8671`, unstaged PO fallback `LP-2A` `0.88`, live `REJECT_FLAG` (*"None of these / Flag for PM"*) `HTTP 200` (`0` console errors), and `390×844` mobile horizontal overflow `0px` across all four routes. **Honest constraint:** in offline `local` mode, raw `.wav` audio without a companion transcript or `GEMINI_API_KEY` cannot transcribe speech locally, so SiteLens explicitly pauses at `NEEDS_HUMAN_REVIEW` with clear UI instructions rather than guessing.
+
+## How it works
+
+Field captures enter via FastAPI (`:8000`) or Amber MCP (`:8001`), pass through local privacy scrubbing and extraction, and hit one shared SQLite ground-truth service (`SiteLensService`).
+
+```mermaid
+flowchart LR
+  subgraph web["Web Workbench & Mobile UI · Next.js 15 (:3000)"]
+    cap["Camera / Upload / WAV / Note / Quick-Add"]
+    res["Crew Guidance + Dual CAD Overlay + Delivery Diff"]
+  end
+  subgraph api["FastAPI + 7-Tool Amber MCP · Python 3.11 (:8000 / :8001)"]
+    direction LR
+    priv["PrivacySanitizer<br/>Haar blur · EXIF strip · PII scrub"] --> ext["Extractors<br/>RapidOCR · Gemini 8s timeout"] --> link["EntityLinker<br/>SQLite PO · Spec · CAD · Zone"] --> gate{"conf ≥ 0.78<br/>& unique?"}
+  end
+  subgraph db["SQLite WAL Truth Store"]
+    sql["projects · zones · po_lines · submittals · schedule · racks · handoffs · ledger"]
+  end
+  cap -->|"REST / Upload"| priv
+  gate -->|"Yes"| ver["Cited Verdict + SHA-256"]
+  gate -->|"No / Tie / Unknown"| ho["Human Handoff<br/>Confirm or Reject"]
+  ver & ho --> res
+  link <--> sql
+  ho <-->|"idempotency_key lock"| sql
+```
+
+### One inspection turn, measured
+
+```mermaid
+sequenceDiagram
+  actor Crew as Field Super / Amber
+  participant API as SiteLens API / MCP
+  participant Priv as PrivacySanitizer
+  participant OCR as RapidOCR / Gemini
+  participant DB as EntityLinker + SQLite
+  Crew->>API: POST verify_site_equipment (ch4b_room302.png, hint="Room 302")
+  API->>Priv: OpenCV Haar face blur + EXIF strip + hint scrub
+  Priv-->>API: sanitized PNG (faces_blurred=0, pii_redacted=false)
+  API->>OCR: extract nameplate text + bboxes (~2.3s warm CPU)
+  OCR-->>API: CH-4B, Trane CGAM-120, S/N U26K04812, 480V (ocr=0.98)
+  API->>DB: lookup serial/tag -> PO-4419 L3, SUB-2301 specs, M-401 + zone context
+  DB-->>API: Location mismatch (L3-PLANT-302 vs L4-PENTHOUSE-N)
+  API-->>Crew: WRONG_LOCATION_CRITICAL · conf 0.9644 · Hold before bolting · SHA-256
+```
+
+### Core rules & guardrails
+
+- **Track 02 contextual awareness:** [`zone_context.py`](backend/app/engine/zone_context.py) enriches matches with what else is staged in the zone, open POs due next, schedule float (`CRITICAL` / `float_days`), and sibling CAD zones (`get_zone_context`).
+- **Privacy & PII safety:** [`sanitizer.py`](backend/app/privacy/sanitizer.py) runs cached OpenCV frontal + profile Haar face cascades, re-encodes stripped PNGs, and scrubs caller hints, names, emails, and phones while preserving synthetic role tokens (`ELEC-LEAD-02`, `RIG-LEAD-01`, `SUPT-01`).
+- **No-guess escalation & atomic lock:** [`confidence.py`](backend/app/engine/confidence.py) + [`store.py`](backend/app/db/store.py) lock below `0.78`, on candidate ties, or low-OCR unexpected delivery items, and enforce `BEGIN IMMEDIATE` + `UNIQUE idempotency_key` for safe retries.
+
+<details>
+<summary><b>All 7 Amber MCP tools & HTTP API endpoints</b></summary>
+<br>
+
+**7 MCP Tools (`backend/app/mcp_server.py` · `stdio` & `http://127.0.0.1:8001/mcp`):**
+
+| MCP Tool | Arguments | Behavior |
 | --- | --- | --- |
-| **Frontend UI** | Next.js 15, React 19, TypeScript, Tailwind CSS | 4-route Hallmark **Coral** stationery UI (`/`, `/workbench`, `/docs`, `/pitch`) featuring General Sans & Geist Mono |
-| **Interactive Workbench** | `<SiteLensWorkbench>`, `<FloorplanOverlay>`, `<DeliveryDiffTable>` | Drag/drop capture, zoomable SVG drawing plates, PO receipt bars, human handoffs, and BYOD import |
-| **Backend API** | FastAPI + Pydantic v2 (`uvicorn`) | REST upload & JSON endpoints on port `8000` with bearer key support, rate limiting, and CSP sandboxed SVGs |
-| **MCP Server** | Official `mcp` Python SDK (`MCPServer`) | Exposes all 6 verified tools to Kaya Amber over `stdio` and `streamable-http` (`:8001/mcp`) |
-| **Local OCR / Vision** | `rapidocr-onnxruntime` (`rapidocr-en-v4`) | Zero-cost offline bounding-box extraction from nameplates and packing slips (`$0.00/run`) |
-| **Optional Hybrid VLM** | Google Gemini (`gemini-3.5-flash-lite`) | Multimodal extraction bounded by an `8000 ms` `HttpOptions` timeout with automatic local fallback |
-| **Privacy Filter** | `opencv-python-headless` + Pillow + regex scrubber | Local Haar frontal face blur, EXIF stripping, and synthetic role ID redaction (`SUPT-01`, `DRIVER-ANON`) |
-| **Ground-Truth DB** | SQLite (WAL mode) | Indexed `projects`, `zones`, `po_lines`, `submittals`, `schedule`, `warehouse`, `handoffs`, and `audit_ledger` |
-| **Verification & QA** | `pytest`, `mypy --strict`, `ruff`, `vitest`, Playwright, `100x` | 38 backend tests, 11 RTL component specs, live Chromium E2E across all 4 routes, and formal invariant tracking |
+| `verify_site_equipment` | `project_id`, `image_path_or_b64`, `observed_zone_hint?`, `qr_text?` | Checks nameplate against PO, CAD sheet coords, & submittal specs |
+| `reconcile_gate_delivery` | `project_id`, `slip_image_path_or_b64`, `po_number_hint?`, `driver_id?` | Computes open-balance variances (`-2` short / over / wrong item) |
+| `process_site_walk_audio` | `project_id`, `audio_path_or_b64`, `speaker_role?` | Extracts `[mm:ss]` schedule slips & pauses on ties (`LP-2A`/`LP-2B`) |
+| `locate_material` | `project_id`, `query_tag_or_serial` | Returns staged rack or unstaged PO delivery info + zone context |
+| `get_zone_context` | `project_id`, `zone_id` | Returns staged items, expected POs, schedule, & sibling sheet zones |
+| `resolve_human_handoff` | `handoff_id`, `selected_entity_id`, `decision`, `idempotency_key`, `reviewer_role?`, `notes?` | Idempotent `CONFIRM_ACTION`, `CONFIRM_LOCATION`, or `REJECT_FLAG` |
+| `list_projects` | *(none)* | Lists indexed SQLite jobsites with zone, PO, and handoff counts |
 
----
+**REST Endpoints (`backend/app/main.py` · `:8000`):** `GET /api/v1/health`, `GET /api/v1/projects`, `POST /api/v1/projects/import`, `GET /api/v1/project/{id}/overview`, `GET /api/v1/zone/{id}/{zone_id}/context`, `POST /api/v1/verify-equipment` (`/upload`), `POST /api/v1/reconcile-delivery` (`/upload`), `POST /api/v1/process-site-walk` (`/upload`), `GET /api/v1/locate-material`, `POST /api/v1/resolve-handoff`, `POST /api/v1/demo/{scenario_id}`, `GET /api/v1/floorplans/{file}`, `GET /api/v1/fixtures/{file}`.
 
-## Prerequisites
+</details>
 
-- **Python 3.11+**
-- **Node.js 20+** and `npm`
-- **Optional for recording/video work:** `ffmpeg` on `PATH`
-- **Optional Hybrid VLM Mode:** Google `GEMINI_API_KEY` (`local` mode works completely offline at `$0.00` without an API key)
+<details>
+<summary><b>Formal 100x verification ledger & benchmark breakdown</b></summary>
+<br>
 
----
+| Invariant / Suite | Result | What It Proves |
+| --- | --- | --- |
+| `core-zero-hallucination-invariants` | `holds` | EntityLinker uses indexed SQLite records only; `< 0.78` or ties pause; exact qty math |
+| `handoff-idempotent-liveness` | `holds` | Replay returns existing receipt cleanly; `REJECT_FLAG` skips candidate membership check |
+| `privacy-sanitizer-no-raw-pii` | `holds` | Scrubs names, phones, emails to role tokens across OCR & audio citations |
+| `zone-context-grounding` | `holds` | `1/1` mutant caught (`100%`) — strict zone isolation for staged/PO/schedule rows |
 
-## Quick start
+| Benchmark Scenario | Verdict | Confidence | Warm Latency | Cost |
+| --- | --- | ---: | ---: | ---: |
+| `ch4b_wrong_floor` | `WRONG_LOCATION_CRITICAL` | `0.9644` | `2,430 ms` | `$0.00` |
+| `gen01_verified` | `VERIFIED_MATCH` | `0.9624` | `1,861 ms` | `$0.00` |
+| `po4422_short_delivery` | `SHORT_SHIPMENT_HOLD` | `0.8671` | `3,974 ms` | `$0.00` |
+| `glare_ambiguous` | `AMBIGUOUS_HANDOFF` | `0.0500` | `396 ms` | `$0.00` |
+| `pmp999_unmatched` | `UNMATCHED_FLAG` | `0.2469` | `2,199 ms` | `$0.00` |
+| `sitewalk_audio` (`LP-2A`/`2B`) | `CONTAINS_AMBIGUITIES_REVIEW` | `0.6800` | `2 ms` | `$0.00` |
+| `locate_swb_m1` | `LOCATED` | `0.9600` | `39 ms` | `$0.00` |
+
+</details>
+
+## Run it yourself
+
+**No API keys required:** in default `local` mode (`$0.00/run`), everything runs offline with `RapidOCR`, OpenCV, and SQLite. Requires **Python 3.11+** and **Node.js 20+**.
 
 ```powershell
-# 1. Create Python virtual environment and install backend + dev dependencies
+# 1. Backend environment & seed SQLite
 python -m venv --system-site-packages .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 Copy-Item .env.example .env
 
-# 2. Seed Project Horizon SQLite database (auto-runs on first boot too)
-$env:PYTHONPATH = "backend"
-.\.venv\Scripts\python.exe -m app.db.seed
+# 2. Frontend dependencies
+cd web; npm install; cd ..
 
-# 3. Install frontend dependencies & Playwright Chromium
-cd web
-npm install
-npx playwright install chromium
-cd ..
-
-# 4. Launch FastAPI (:8000) + Next.js (:3000/workbench) in one command
+# 3. Launch FastAPI (:8000) + Next.js (:3000) together
 .\run.ps1
 ```
 
-Open:
-- **Landing & Walkthrough Preview:** `http://127.0.0.1:3000/`
-- **Interactive Workbench:** `http://127.0.0.1:3000/workbench`
-- **User & MCP Reference:** `http://127.0.0.1:3000/docs`
-- **9-Slide Pitch Deck:** `http://127.0.0.1:3000/pitch`
-- **FastAPI Health:** `http://127.0.0.1:8000/api/v1/health`
+| Open | What |
+| --- | --- |
+| `http://127.0.0.1:3000/` | Landing page with whole-site walkthrough GIF, architecture stages & FAQ |
+| `http://127.0.0.1:3000/workbench` | Live workbench (`CH-4B`, `PO-4422`, `LP-2A/2B`, `SWB-M1`, Quick-add BYOD) |
+| `http://127.0.0.1:3000/docs` | Operator & 7-tool Amber MCP integration guide |
+| `http://127.0.0.1:3000/pitch` | 9-slide Track 02 interactive presentation |
+| `http://127.0.0.1:8000/docs` | FastAPI OpenAPI docs (`/api/v1/health` exposes `ocr_ready`) |
 
-To start the **Amber MCP server** over streamable HTTP (`:8001/mcp`):
+<details>
+<summary><b>Environment variables & Hybrid Gemini VLM mode</b></summary>
+<br>
+
+See [`.env.example`](.env.example).
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `SITELENS_MODE` | `local` | `local` (RapidOCR `$0.00`) or `hybrid` (`gemini-3.5-flash-lite` + local fallback) |
+| `GEMINI_API_KEY` | *(empty)* | Required only when `SITELENS_MODE=hybrid` |
+| `SITELENS_DB_PATH` | `data/sitelens.db` | Persistent SQLite database path |
+| `SITELENS_CORS_ORIGINS` | `http://127.0.0.1:3000,http://localhost:3000` | Allowed frontend origins |
+| `SITELENS_API_KEY` | *(unset)* | Optional Bearer auth key for `/api/v1/*` |
+| `SITELENS_RATE_LIMIT_RPM` | `120` | Sliding-window RPM limit (`0` disables; returns `Retry-After` on `429`) |
+| `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | FastAPI base URL for Next.js |
+
+</details>
+
+<details>
+<summary><b>Connect Kaya Amber via MCP (stdio or streamable-http)</b></summary>
+<br>
+
+Start HTTP transport on port `8001`:
 
 ```powershell
 $env:PYTHONPATH = "backend"
 .\.venv\Scripts\python.exe -m app.mcp_server --transport streamable-http --host 127.0.0.1 --port 8001
 ```
 
----
-
-## Judge SiteLens in 60–90 seconds
-
-### Option A — Live Browser Walkthrough (`/workbench`)
-
-1. Open `http://127.0.0.1:3000/workbench`. **Chiller CH-4B in Room 302** runs automatically and flags **`WRONG_LOCATION_CRITICAL`** with `M-301` (`FOUND HERE`) beside `M-401` (`SPECIFIED SPOT`). Click **Inspect M-301 full drawing** to pan/zoom the CAD plate.
-2. Click **Gate B slip PO-4422** -> **`SHORT_SHIPMENT_HOLD`** (`LUG-KIT-400A` `-2 SHORT`, `67%` receipt bar). Click **Copy OS&D hold** for the claim text.
-3. Click **Level 2 site-walk memo** -> **`CONTAINS_AMBIGUITIES_REVIEW`** (`0.68 < 0.78`). Confirm **LP-2A Lighting Panel** and re-test idempotency — replaying the same `idempotency_key` never creates duplicate ledger rows.
-4. Click **Blurry nameplate hold** -> **`AMBIGUOUS_HANDOFF`** (`conf = 0.05`) and **Unknown pump PMP-999** -> **`UNMATCHED_FLAG`** (zero invented POs).
-5. Expand **Amber MCP Contract Output** at the bottom of any result to inspect the live PII-scrubbed JSON + SHA-256 `evidence_hash`.
-
-### Option B — Reproducible Terminal & MCP Checks
-
-```powershell
-# Run all 7 deterministic scenarios + latency/confidence assertions
-$env:PYTHONPATH = "backend"
-.\.venv\Scripts\python.exe -m app.db.benchmark
-
-# Verify formal invariants, security, privacy, and live MCP stdio handshake
-.\.venv\Scripts\python.exe -m pytest backend/tests -v
-```
-
----
-
-### The failures SiteLens catches
-
-- **Wrong-floor placement (`CH-4B`):** Serial `U26K04812` links deterministically to `PO-4419 Line 3` (`L4-PENTHOUSE-N`), while photo room context reads `L3-PLANT-302`. SiteLens halts rigging immediately (`HOLD_INSTALL`) before concrete anchors are drilled.
-- **Gate short shipment (`PO-4422`):** Packing slip delivers `4` of `6` remaining `400A Neutral Lug Kits` (`SQD-NLK-400`). SiteLens refuses BOL sign-off (`HOLD_GATE_BOL_SIGNOFF`) with `-2` variance math.
-- **Unreadable glare (`glare_unreadable.png`) & missing tags (`PMP-999`):** Confidence `0.05` escalates to `AMBIGUOUS_HANDOFF`; unindexed `PMP-999` returns `UNMATCHED_FLAG`.
-- **Site-walk panelboard tie (`LP-2A` vs `LP-2B`):** Confidence `0.68` triggers two human confirmation choices rather than silently guessing panel A or B.
-
----
-
-### Deterministic pipeline (`0.78` hold gate)
-
-```mermaid
-flowchart LR
-    C["Field Capture (Photo, Packing Slip, WAV/Note, Tag)"] --> P["PrivacySanitizer (OpenCV Face Blur, EXIF Strip, PII Regex)"]
-    P --> E["Extractors (RapidOCR + optional Gemini Flash Lite w/ 8s Timeout)"]
-    E --> L["Deterministic EntityLinker (SQLite PO, Drawing, Submittal, Rack)"]
-    L --> G{"Confidence >= 0.78 and Unique Match?"}
-    G -- Yes --> V["Cited Verdict (VERIFIED / WRONG_LOCATION / SHORT_SHIPMENT)"]
-    G -- No / Tie / Missing --> H["Escalation Gate (AMBIGUOUS_HANDOFF / UNMATCHED_FLAG)"]
-    H --> I["Idempotent resolve_human_handoff (idempotency_key UNIQUE Lock)"]
-    V --> R["SiteLensResponse JSON + SHA-256 evidence_hash (REST & MCP)"]
-    I --> R
-```
-
----
-
-## Zero-hallucination, privacy, and idempotency guarantees
-
-| Invariant | Enforcement Rule | Implementation |
-| --- | --- | --- |
-| **Zero-guess threshold** | `confidence < 0.78` or tied entity scores escalate to `NEEDS_HUMAN_REVIEW` | [`confidence.py`](backend/app/engine/confidence.py), [`delivery_reconciler.py`](backend/app/engine/delivery_reconciler.py) |
-| **Closed-world PO lookup** | No fuzzy/LLM guessing beyond SQLite index + strict 1-char serial tie-break | [`entity_linker.py`](backend/app/engine/entity_linker.py) |
-| **Face & EXIF sanitization** | OpenCV Haar frontal face blur + lossless PNG re-encode strip camera metadata | [`sanitizer.py`](backend/app/privacy/sanitizer.py) |
-| **Text & hint PII scrubbing** | OCR boxes, audio text, `po_number_hint`, tags, and actor IDs scrubbed to role tokens | [`sanitizer.py`](backend/app/privacy/sanitizer.py), [`spatial_checker.py`](backend/app/engine/spatial_checker.py) |
-| **Atomic idempotency lock** | `BEGIN IMMEDIATE` + `UNIQUE idempotency_key` prevents duplicate write receipts | [`store.py`](backend/app/db/store.py) |
-
----
-
-## Amber MCP server (6 tools)
-
-Implemented in [`backend/app/mcp_server.py`](backend/app/mcp_server.py), calling the exact same `SiteLensService` instance as the REST API:
-
-| MCP Tool | Arguments | Verified Output Behavior |
-| --- | --- | --- |
-| `verify_site_equipment` | `project_id`, `image_path_or_b64`, `observed_zone_hint?`, `qr_text?` | `WRONG_LOCATION_CRITICAL`, `VERIFIED_MATCH`, `SPEC_MISMATCH`, `AMBIGUOUS_HANDOFF`, `UNMATCHED_FLAG` + SVG sheet coordinates |
-| `reconcile_gate_delivery` | `project_id`, `slip_image_path_or_b64`, `po_number_hint?`, `driver_id?` | `SHORT_SHIPMENT_HOLD`, `WRONG_ITEM_HOLD`, `DELIVERY_COMPLETE`, `AMBIGUOUS_HANDOFF` + line-by-line variance table |
-| `process_site_walk_audio` | `project_id`, `audio_path_or_b64`, `speaker_role?` | `CONTAINS_AMBIGUITIES_REVIEW`, `ACTIONS_EXTRACTED`, `NO_SYSTEM_ENTITIES_FOUND` + `[mm:ss]` schedule deltas |
-| `locate_material` | `project_id`, `query_tag_or_serial` | `LOCATED`, `AMBIGUOUS_HANDOFF`, `UNMATCHED_FLAG` + warehouse rack coordinates & target CAD zone |
-| `resolve_human_handoff` | `handoff_id`, `selected_entity_id`, `decision`, `idempotency_key`, `reviewer_role?`, `notes?` | `HANDOFF_RESOLVED` confirmation receipt (`created_new` indicates replay vs fresh commit) |
-| `list_projects` | *(none)* | Lists indexed SQLite construction projects with zone counts, PO line counts, and open handoff totals |
-
-### Connecting Amber (`stdio` and `streamable-http`)
-
-**`stdio` MCP client configuration:**
+Or configure a `stdio` MCP client directly:
 
 ```json
 {
@@ -273,68 +283,27 @@ Implemented in [`backend/app/mcp_server.py`](backend/app/mcp_server.py), calling
       "command": "<repo-root>/.venv/Scripts/python.exe",
       "args": ["-m", "app.mcp_server", "--transport", "stdio"],
       "cwd": "<repo-root>/backend",
-      "env": {
-        "PYTHONPATH": "<repo-root>/backend",
-        "SITELENS_MODE": "local"
-      }
+      "env": { "PYTHONPATH": "<repo-root>/backend", "SITELENS_MODE": "local" }
     }
   }
 }
 ```
 
-Or connect via **`streamable-http`** to `http://127.0.0.1:8001/mcp` using `--transport streamable-http --host 127.0.0.1 --port 8001`.
+</details>
 
----
-
-## HTTP API
-
-Implemented in [`backend/app/main.py`](backend/app/main.py) on port `8000`:
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/v1/health` | SQLite connectivity check, active mode (`local` / `hybrid`), indexed project count |
-| `GET` | `/api/v1/projects` | List all indexed projects in SQLite |
-| `POST` | `/api/v1/projects/import` | Validate and import a custom construction project bundle (zones, PO lines, schedule, warehouse) |
-| `GET` | `/api/v1/project/{project_id}/overview` | Fetch zones, PO lines, schedule activities, racks, open handoffs, and audit ledger |
-| `GET` | `/api/v1/floorplans/{filename}` | Serve CSP-sandboxed architectural SVG plate (`M-301.svg`, `M-401.svg`, `E-201.svg`, `YARD-01.svg`) |
-| `GET` | `/api/v1/fixtures/{filename}` | Serve seeded Project Horizon fixture images and audio (`.png` / `.wav`) |
-| `POST` | `/api/v1/verify-equipment` | JSON payload equipment verification (`image_path_or_b64`, hints) |
-| `POST` | `/api/v1/verify-equipment/upload` | Multipart image upload equipment verification (`<= 10 MB`) |
-| `POST` | `/api/v1/reconcile-delivery` | JSON gate packing-slip reconciliation |
-| `POST` | `/api/v1/reconcile-delivery/upload` | Multipart packing-slip upload (`<= 10 MB`) |
-| `POST` | `/api/v1/process-site-walk` | JSON/base64 site-walk audio or transcript extraction |
-| `POST` | `/api/v1/process-site-walk/upload` | Multipart RIFF/WAVE (`.wav`) upload extraction (`<= 25 MB`) |
-| `GET` | `/api/v1/locate-material` | Locate staging rack and target CAD sheet (`query`, `project_id`) |
-| `POST` | `/api/v1/resolve-handoff` | Idempotently resolve an open human handoff |
-| `POST` | `/api/v1/demo/{scenario_id}` | Execute any of the 6 seeded Project Horizon demo fixtures live |
-
----
-
-## Benchmarks and verification suite
-
-Measured on local hardware (Windows 11 CPU in `local` mode via `python -m app.db.benchmark`, **7/7 scenarios passing**):
-
-| Scenario | Tool | Models | Verdict | Confidence | Latency | Cost / Run |
-| --- | --- | --- | --- | ---: | ---: | ---: |
-| `ch4b_wrong_floor` | `verify_site_equipment` | `rapidocr-en-v4` + linker | `WRONG_LOCATION_CRITICAL` | `0.9644` | `3,424 ms` | `$0.0000` |
-| `gen01_verified` | `verify_site_equipment` | `rapidocr-en-v4` + linker | `VERIFIED_MATCH` | `0.9624` | `2,236 ms` | `$0.0000` |
-| `po4422_short_delivery` | `reconcile_gate_delivery` | `rapidocr-en-v4` + linker | `SHORT_SHIPMENT_HOLD` | `0.8677` | `5,698 ms` | `$0.0000` |
-| `glare_ambiguous` | `verify_site_equipment` | `rapidocr-en-v4` + linker | `AMBIGUOUS_HANDOFF` | `0.0500` | `683 ms` | `$0.0000` |
-| `pmp999_unmatched` | `verify_site_equipment` | `rapidocr-en-v4` + linker | `UNMATCHED_FLAG` | `0.2469` | `3,035 ms` | `$0.0000` |
-| `sitewalk_audio` (`LP-2A`/`2B`) | `process_site_walk_audio` | `local-wav-stt-v1` + linker | `CONTAINS_AMBIGUITIES_REVIEW` | `0.6800` | `1 ms` | `$0.0000` |
-| `locate_swb_m1` | `locate_material` | `deterministic-entity-linker-v1` | `LOCATED` | `0.9600` | `1 ms` | `$0.0000` |
-
-*Optional Hybrid Mode:* Setting `SITELENS_MODE=hybrid` + `GEMINI_API_KEY` enables `gemini-3.5-flash-lite` (`$0.10` / 1M input tokens, `$0.40` / 1M output tokens, `8000 ms` request timeout) adding `~$0.00014`–`$0.00018` per VLM call alongside RapidOCR and automatic local fallback.
-
-### Automated Verification Commands
+<details>
+<summary><b>Run tests, type checks, benchmarks, and 100x verify</b></summary>
+<br>
 
 ```powershell
-# Backend lint, strict types (24 files), and 38 tests (82% coverage, incl. MCP stdio + security)
-.\.venv\Scripts\python.exe -m ruff check backend
+# Backend lint, strict types (25 files), 46 tests (85% coverage), and 7-scenario benchmark
+$env:PYTHONPATH = "backend"
+.\.venv\Scripts\python.exe -m ruff check backend/app backend/tests
 .\.venv\Scripts\python.exe -m mypy backend/app --strict
 .\.venv\Scripts\python.exe -m pytest backend/tests -v
+.\.venv\Scripts\python.exe -m app.db.benchmark
 
-# Frontend types, lint (0 warnings), 11 Vitest specs, production build, & Playwright E2E
+# Frontend types, lint (0 warnings), 14 Vitest tests, Next build, & Playwright E2E
 cd web
 npx tsc --noEmit
 npm run lint
@@ -343,78 +312,55 @@ npm run build
 npm run test:e2e
 ```
 
----
+</details>
 
-## Configuration
+<details>
+<summary><b>Deploy on Docker / Render + Vercel</b></summary>
+<br>
 
-See [`.env.example`](.env.example).
+- **Backend ([`Dockerfile`](Dockerfile), [`render.yaml`](render.yaml)):** Seeds `/app/var/sitelens.db` outside `/app/data`, exposes `/api/v1/health` `HEALTHCHECK`, and configures Render/Docker CORS via `SITELENS_CORS_ORIGINS`.
+- **Frontend ([`web/vercel.json`](web/vercel.json)):** Deploy `web/` on Vercel and set `NEXT_PUBLIC_API_URL` to your deployed FastAPI URL.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `SITELENS_MODE` | `local` | `local` (RapidOCR offline `$0.00`) or `hybrid` (`Gemini Flash Lite` + RapidOCR) |
-| `GEMINI_API_KEY` | *(empty)* | Optional Gemini API key required only when `SITELENS_MODE=hybrid` |
-| `GEMINI_VISION_MODEL` | `gemini-3.5-flash-lite` | Vision model for hybrid photo/slip extraction (`8000 ms` timeout) |
-| `GEMINI_AUDIO_MODEL` | `gemini-3.5-flash-lite` | Audio model for hybrid walkdown transcription (`8000 ms` timeout) |
-| `SITELENS_DB_PATH` | `data/sitelens.db` | SQLite database file path |
-| `SITELENS_HOST` / `SITELENS_PORT` | `127.0.0.1` / `8000` | FastAPI listen address & port |
-| `SITELENS_CORS_ORIGINS` | `http://127.0.0.1:3000,http://localhost:3000` | Comma-separated allowed CORS origins |
-| `SITELENS_API_KEY` | *(unset)* | Optional Bearer token required on `/api/v1/*` routes when configured |
-| `SITELENS_RATE_LIMIT_RPM` | `120` | Sliding-window requests per minute per client IP (`0` disables) |
-| `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | Backend base URL used by Next.js UI |
+</details>
 
----
-
-## Deployment (Render and Vercel)
-
-- **Backend ([`Dockerfile`](Dockerfile), [`render.yaml`](render.yaml)):** Deploy the repository root as a Docker web service. The container seeds `data/sitelens.db`, exposes `/api/v1/health`, and supports Render or Railway with `SITELENS_CORS_ORIGINS` set to your Vercel frontend origin.
-- **Frontend ([`web/vercel.json`](web/vercel.json)):** Import the `web/` root directory on Vercel and set `NEXT_PUBLIC_API_URL` to your deployed FastAPI URL.
-
----
-
-## Repository layout
+## Repo map
 
 ```text
-backend/
-  app/
-    main.py                FastAPI HTTP API + security headers + rate limits + CORS
-    mcp_server.py          Official 6-tool MCP server (stdio & streamable-http)
-    service.py             Shared business facade used by REST and MCP
-    config.py              Runtime env settings & token pricing table
-    engine/                Deterministic spatial checker, delivery reconciler, sitewalk mapper, linker, confidence gate
-    extractors/            RapidOCR, WAV/sidecar parser, Gemini 8s-timeout adapters
-    privacy/sanitizer.py   OpenCV Haar face blur, EXIF strip, PII regex & role scrubber
-    db/store.py            SQLite WAL store, BYOD import, atomic idempotent handoffs
-  tests/                   38 pytest specs (unit, security, API contracts, live MCP stdio)
-web/
-  src/app/
-    page.tsx               Landing hero, animated walkthrough preview (/#workbench), 2x2 plates, FAQ
-    workbench/page.tsx     Dedicated live interactive verification workbench (/workbench)
-    docs/page.tsx          User & 6-tool Amber MCP documentation (/docs)
-    pitch/page.tsx         Interactive 9-slide Track 02 pitch deck (/pitch)
-    icon.svg / tokens.css  Hallmark Coral theme tokens & brand emblem
-  src/components/          SiteLensWorkbench, FieldCapture, FloorplanOverlay, DeliveryDiffTable, SiteWalkLedger, ProjectRegistryDialog
-  public/images/           4 Daylight architectural site plates
-  public/videos/           Recorded MP4, animated GIF, and poster frame of live /workbench
-  tests/                   11 Vitest specs + Playwright E2E across all 4 routes & mobile
-data/project_horizon/      Synthetic 12MW Tier-III Data Center (POs, 6 zones, 4 SVGs, fixtures, sources)
-schemas/                   Shared SiteLensResponse JSON Schema contract
-assets/                    Fresh desktop, workbench, PO-4422, docs, pitch, and 390px mobile screenshots
+backend/app/    FastAPI REST (:8000), 7-tool Amber MCP (:8001), EntityLinker, PrivacySanitizer, SQLite store
+backend/tests/  48 pytest tests (zero-hallucination, Track 02 upgrades, privacy/idempotency, live MCP)
+web/            Next.js 15 app (/, /workbench, /docs, /pitch), 14 Vitest specs, Playwright E2E (desktop + 390px)
+data/           4 seeded construction sites (Project Horizon DC, Aurora Semi Fab, Meridian Terminal 2, Sahyadri ICU)
+schemas/        Shared SiteLensResponse JSON Schema contract (v1)
+verify/         100x verify invariant ledger, mutation tests & waived UI boundary log
+assets/         Fresh desktop, PO-4422, Locate, Docs, Pitch, Mobile, and 2x2 workflow PNGs
 ```
 
----
+## Built with
 
-## What’s next (Round 2)
+<p>
+  <img src="https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 15">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite">
+  <img src="https://img.shields.io/badge/OpenCV-5C3EE8?style=flat-square&logo=opencv&logoColor=white" alt="OpenCV">
+  <img src="https://img.shields.io/badge/ONNX-005CED?style=flat-square&logo=onnx&logoColor=white" alt="RapidOCR ONNX">
+  <img src="https://img.shields.io/badge/Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white" alt="Playwright">
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker">
+</p>
 
-- Subscribe to Kaya Amber’s live project graph plus Procore / Autodesk BIM webhooks for real-time submittal & drawing sync.
-- Stream smart-glasses RTSP frames from mechanical penthouse walks directly into `verify_site_equipment`.
-- Expand CSI MasterFormat Divisions 23 and 26 equipment libraries and batch PO receiving workflows.
+| Component | Used for |
+| --- | --- |
+| **FastAPI + Pydantic v2** | Strict typed REST upload & JSON endpoints, rate limiting, and `/api/v1/health` readiness |
+| **Official `mcp` SDK** | 7-tool Amber integration (`stdio` + `streamable-http`) sharing the exact REST service facade |
+| **RapidOCR ONNX + Gemini Flash Lite** | Offline zero-cost OCR extraction plus optional `8000 ms`-bounded multimodal VLM fallback |
+| **OpenCV Haar + PrivacySanitizer** | Local face blurring, EXIF metadata stripping, and PII-to-role-token sanitization |
+| **Next.js 15 + Tailwind CSS + React 19** | Hallmark Coral 4-route field interface with vector CAD pins, crew cards, and `390px` responsive views |
+| **Playwright + Pytest + Vitest + 100x verify** | Continuous end-to-end verification, mutation testing, and invariant enforcement |
 
----
+<br>
 
-## Team and license
-
-- `[Member 1 Name]` — `[College / Company]` *(Backend, MCP Server & Entity Linker)*
-- `[Member 2 Name]` — `[College / Company]` *(Hallmark Coral UI, Workbench & CAD Overlay)*
-- `[Member 3 Name]` — `[College / Company]` *(Project Horizon Dataset, QA & Pitch)*
-
-MIT License. See [LICENSE](./LICENSE).
+<p align="center">
+  Built for <b>Kaya AI Grand Challenge (Edition 2 · Track 02: Contextual Intelligence)</b> · <a href="LICENSE">MIT License</a><br>
+  <sub>Built by <b>Team SiteLens</b> for Track 02: Contextual Intelligence — Every site check grounded in specs, drawings, and human sign-off.</sub>
+</p>

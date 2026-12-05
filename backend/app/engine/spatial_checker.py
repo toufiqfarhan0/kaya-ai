@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from app.engine.confidence import (
     should_escalate_to_human,
 )
 from app.engine.entity_linker import _norm, link_equipment_candidates
+from app.engine.zone_context import build_zone_context
 from app.models.schemas import (
     CandidateOption,
     Citation,
@@ -102,6 +104,23 @@ def resolve_zone_id(zones: list[dict[str, Any]], raw_hint: str | None) -> str | 
     for tokens, candidate in keyword_map:
         if candidate in valid_ids and any(tok in upper for tok in tokens):
             return candidate
+    # Dynamic BYOD fallback: normalized zone_id / name matching when separators or casing differ
+    hint_spaced = re.sub(r"[^A-Z0-9]+", " ", upper).strip()
+    hint_compact = re.sub(r"[^A-Z0-9]", "", upper)
+    for z in sorted(zones, key=lambda item: len(str(item["zone_id"])), reverse=True):
+        zid_spaced = re.sub(r"[^A-Z0-9]+", " ", str(z["zone_id"]).upper()).strip()
+        zid_compact = re.sub(r"[^A-Z0-9]", "", str(z["zone_id"]).upper())
+        if (len(zid_spaced) >= 3 and _boundary_match(zid_spaced, hint_spaced)) or (
+            len(zid_compact) >= 4 and zid_compact in hint_compact
+        ):
+            return str(z["zone_id"])
+    for z in sorted(zones, key=lambda item: len(str(item.get("name", ""))), reverse=True):
+        zname_spaced = re.sub(r"[^A-Z0-9]+", " ", str(z.get("name", "")).upper()).strip()
+        zname_compact = re.sub(r"[^A-Z0-9]", "", str(z.get("name", "")).upper())
+        if (len(zname_spaced) >= 3 and _boundary_match(zname_spaced, hint_spaced)) or (
+            len(zname_compact) >= 5 and zname_compact in hint_compact
+        ):
+            return str(z["zone_id"])
     return None
 
 
@@ -355,16 +374,61 @@ def verify_equipment(
             )
         )
     discrepancies: list[Discrepancy] = []
+    actions: list[RecommendedAction] = []
+    sub_status = ""
+    sub_requirements: list[str] = []
     if row.get("submittal_id"):
         sub = store.get_submittal(project_id, str(row["submittal_id"]))
+        sub_status = str(sub.get("status", "")).upper() if sub else ""
+        key_specs: dict[str, Any] = {}
+        if sub:
+            raw_specs = sub.get("key_specs")
+            if isinstance(raw_specs, dict):
+                key_specs = raw_specs
+            elif isinstance(sub.get("key_specs_json"), str):
+                try:
+                    loaded_specs = json.loads(str(sub["key_specs_json"]))
+                    if isinstance(loaded_specs, dict):
+                        key_specs = loaded_specs
+                except json.JSONDecodeError:
+                    key_specs = {}
+        if sub_status == "APPROVED_AS_NOTED":
+            notes_val = key_specs.get("notes") or key_specs.get("note")
+            sub_requirements.append(
+                f"APPROVED_AS_NOTED: {notes_val}"
+                if notes_val
+                else "APPROVED_AS_NOTED: follow engineer markup conditions before installation"
+            )
+        _known_spec_labels = {
+            "vibration_isolation": "Vibration isolation",
+            "neutral_lug_kit": "Neutral lug kit",
+            "short_circuit_kaic": "Short-circuit rating",
+            "phase": "Phase",
+            "cooling_capacity_tons": "Cooling capacity",
+            "clearance": "Service clearance",
+            "exhaust_pressure": "Exhaust pressure",
+            "transfer_time": "Transfer time",
+        }
+        for spec_key, spec_val in key_specs.items():
+            if spec_key in {"notes", "note", "voltage"} or spec_val is None or spec_val == "":
+                continue
+            label = _known_spec_labels.get(spec_key, spec_key.replace("_", " ").capitalize())
+            if spec_key == "short_circuit_kaic":
+                sub_requirements.append(f"{label}: {spec_val} kAIC")
+            elif spec_key == "cooling_capacity_tons":
+                sub_requirements.append(f"{label}: {spec_val} tons")
+            else:
+                sub_requirements.append(f"{label}: {spec_val}")
+
+        status_label = f"Status {sub_status} | " if sub_status else ""
         cites.append(
             Citation(
                 source_type="submittal",
                 doc_id=str(row["submittal_id"]),
-                ref=f"Approved Rating {row['expected_voltage']} ({row['model']})",
+                ref=f"{status_label}Approved Rating {row['expected_voltage']} ({row['model']})",
             )
         )
-        if sub and str(sub.get("status", "")).upper() in {"REJECTED", "HOLD"}:
+        if sub and sub_status in {"REJECTED", "HOLD"}:
             discrepancies.append(
                 Discrepancy(
                     code="SUBMITTAL_NOT_APPROVED",
@@ -374,16 +438,28 @@ def verify_equipment(
                     estimated_rework_risk="Unapproved equipment installed on site",
                 )
             )
+        if sub_requirements:
+            actions.append(
+                RecommendedAction(
+                    action="VERIFY_SUBMITTAL_REQUIREMENTS",
+                    target=str(row["submittal_id"]),
+                    requires_approval=(sub_status == "APPROVED_AS_NOTED"),
+                    detail="; ".join(sub_requirements),
+                )
+            )
     cites.extend(ocr_citations)
 
     obs_serial_n = _norm(observation.serial)
     exp_serial_n = _norm(str(row.get("serial", "")))
     if obs_serial_n and exp_serial_n and exp_serial_n != "SN-TBD" and obs_serial_n != exp_serial_n:
+        clean_obs_serial = scrub_pii_text(observation.serial or "", default_role="SUPT-01")
+        if clean_obs_serial.pii_redacted:
+            privacy = privacy.model_copy(update={"pii_redacted": True})
         discrepancies.append(
             Discrepancy(
                 code="SERIAL_MISMATCH",
                 severity="HIGH",
-                observed=f"S/N {observation.serial}",
+                observed=f"S/N {clean_obs_serial.clean_text}",
                 expected=f"PO S/N {row['serial']}",
                 estimated_rework_risk="Wrong unit or swapped asset tag",
             )
@@ -391,17 +467,18 @@ def verify_equipment(
     obs_model_n = _norm(observation.model)
     exp_model_n = _norm(str(row.get("model", "")))
     if len(obs_model_n) >= 5 and len(exp_model_n) >= 5 and not _model_equiv(obs_model_n, exp_model_n):
+        clean_obs_model = scrub_pii_text(observation.model or "", default_role="SUPT-01")
+        if clean_obs_model.pii_redacted:
+            privacy = privacy.model_copy(update={"pii_redacted": True})
         discrepancies.append(
             Discrepancy(
                 code="MODEL_MISMATCH",
                 severity="HIGH",
-                observed=f"Model {observation.model}",
+                observed=f"Model {clean_obs_model.clean_text}",
                 expected=f"PO Model {row['model']}",
                 estimated_rework_risk="Unapproved equipment model substitution",
             )
         )
-
-    actions: list[RecommendedAction] = []
 
     if resolved_zone and resolved_zone != expected_zone_id:
         obs_sheet = observed_zone["sheet"] if observed_zone else resolved_zone
@@ -535,7 +612,13 @@ def verify_equipment(
             )
         )
 
-    matched_entity = {
+    if sub_requirements:
+        summary = f"{summary} Submittal notes ({row['submittal_id']}): {'; '.join(sub_requirements)}."
+
+    expected_zone_ctx = build_zone_context(store, project_id, expected_zone_id)
+    observed_zone_ctx = build_zone_context(store, project_id, resolved_zone) if resolved_zone else None
+
+    matched_entity: dict[str, Any] = {
         "entity_type": "equipment",
         "id": row["id"],
         "asset_tag": row["asset_tag"],
@@ -544,6 +627,7 @@ def verify_equipment(
         "po_id": row["po_id"],
         "po_line": row["line_number"],
         "observed_zone": resolved_zone,
+        "observed_zone_context": observed_zone_ctx,
         "observed_coords": (
             {
                 "sheet": observed_zone["sheet"],
@@ -556,6 +640,7 @@ def verify_equipment(
             else None
         ),
         "expected_zone": expected_zone_id,
+        "expected_zone_context": expected_zone_ctx,
         "expected_coords": (
             {
                 "sheet": expected_zone["sheet"],
@@ -567,6 +652,8 @@ def verify_equipment(
             if expected_zone
             else None
         ),
+        **({"submittal_status": sub_status} if sub_status else {}),
+        **({"submittal_requirements": sub_requirements} if sub_requirements else {}),
     }
 
     evidence_hash = compute_evidence_hash(

@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app.config import DATA_DIR
+from app.config import DATA_DIR, HandoffConflictError
 from app.db.seed import seed_database
 from app.models.schemas import ResolveHandoffRequest
-from app.privacy.sanitizer import sanitize_image_bytes, scrub_pii_text
+from app.privacy.sanitizer import sanitize_actor_id, sanitize_image_bytes, scrub_pii_text
 from app.service import SiteLensService
 
 
@@ -79,9 +79,37 @@ def test_handoff_resolution_idempotent_on_replay(sitelens_service: SiteLensServi
             )
         )
 
+    with pytest.raises(HandoffConflictError, match="already resolved under a different key"):
+        sitelens_service.resolve_human_handoff(
+            ResolveHandoffRequest(
+                handoff_id=walk.handoff_id,
+                selected_entity_id="PO-4422:1",
+                decision="CONFIRM_ACTION",
+                reviewer_role="PM-01",
+                idempotency_key="idem-key-different-002",
+            )
+        )
+
 
 def test_scrub_pii_catches_us_phone_and_uppercase_role() -> None:
     res = scrub_pii_text("DRIVER JOHN DOE called 555-123-4567")
     assert "JOHN DOE" not in res.clean_text
     assert "555-123-4567" not in res.clean_text
     assert "DRIVER-ANON" in res.clean_text
+
+
+def test_standalone_name_scrubbing_and_elec_lead_allowlist() -> None:
+    actor = sanitize_actor_id("ELEC-LEAD-02", default_role="SUPT-01")
+    assert actor.clean_text == "ELEC-LEAD-02"
+    assert actor.pii_redacted is False
+
+    person_note = scrub_pii_text("Arjun Nair inspected the panelboard.", default_role="SUPT-01")
+    assert "Arjun" not in person_note.clean_text
+    assert "Nair" not in person_note.clean_text
+    assert "SUPT-01" in person_note.clean_text
+    assert person_note.pii_redacted is True
+
+    domain_note = scrub_pii_text("Trane Chiller at North Penthouse needs Spring Isolators.", default_role="SUPT-01")
+    assert "Trane Chiller" in domain_note.clean_text
+    assert "North Penthouse" in domain_note.clean_text
+    assert domain_note.pii_redacted is False

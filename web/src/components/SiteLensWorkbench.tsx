@@ -6,20 +6,27 @@ import {
   AlertOctagon,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCopy,
   Copy,
   Database,
   FileText,
   HelpCircle,
+  Loader2,
   Plus,
   RefreshCw,
   ShieldCheck,
   Terminal,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { HintTooltip } from "@/components/ui/tooltip";
 import {
+  buildCrewBriefText,
   formatActionHeadline,
+  formatCrewGuidance,
   formatSourceLabel,
   formatVerdictHeadline,
 } from "@/lib/formatters";
@@ -29,10 +36,12 @@ import { FloorplanOverlay } from "@/components/FloorplanOverlay";
 import { McpInspectorDrawer } from "@/components/McpInspectorDrawer";
 import { ProjectRegistryDialog, RegistryTab } from "@/components/ProjectRegistryDialog";
 import { SiteWalkLedger } from "@/components/SiteWalkLedger";
+import { ZoneContextCard } from "@/components/ZoneContextCard";
 import { copyTextSafe } from "@/lib/clipboard";
 import {
   fetchHealth,
   fetchOverview,
+  fetchZoneContext,
   listProjects,
   locateMaterial,
   processTranscriptMemo,
@@ -42,7 +51,7 @@ import {
   uploadPackingSlip,
   uploadSiteWalkAudio,
 } from "@/lib/api";
-import type { ProjectOverview, ProjectSummary, SiteLensResponse } from "@/lib/types";
+import type { ProjectOverview, ProjectSummary, SiteLensResponse, ZoneContext } from "@/lib/types";
 
 type PresetSeverity = "critical" | "ok" | "warn";
 type VerdictTone = "critical" | "ok" | "warn";
@@ -138,20 +147,52 @@ const PRESET_BADGE_CLASSES: Record<PresetSeverity, string> = {
   warn: "text-sl-secondary font-medium",
 };
 
-function LoadingSkeleton() {
+function isAbortError(err: unknown): boolean {
+  return (
+    (err instanceof DOMException && err.name === "AbortError") ||
+    (err instanceof Error && err.name === "AbortError")
+  );
+}
+
+function LoadingState({ onCancel }: { onCancel: () => void }) {
   return (
     <div
       aria-busy="true"
       aria-label="Running inspection"
-      className="p-5 space-y-4 motion-safe:animate-pulse"
+      className="p-5 space-y-4"
     >
-      <div className="space-y-2 border-b border-sl-hairline pb-4">
-        <div className="h-4 w-48 rounded-md bg-sl-recessed" />
-        <div className="h-3.5 w-full rounded-md bg-sl-recessed" />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-inner border border-sl-hairline-strong bg-sl-recessed px-4 py-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Loader2
+            className="w-4 h-4 text-sl-brand shrink-0 motion-safe:animate-spin"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+          <span className="text-xs sm:text-sm font-medium text-sl-ink">
+            Checking capture against specs &amp; drawings… Hiding worker faces first
+          </span>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onCancel}
+          className="min-h-[44px] shrink-0"
+        >
+          <X className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+          Cancel
+        </Button>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="aspect-[16/9] rounded-md bg-sl-recessed" />
-        <div className="aspect-[16/9] rounded-md bg-sl-recessed" />
+
+      <div className="space-y-4 motion-safe:animate-pulse" aria-hidden="true">
+        <div className="space-y-2 border-b border-sl-hairline pb-4">
+          <div className="h-4 w-48 rounded-md bg-sl-recessed" />
+          <div className="h-3.5 w-full rounded-md bg-sl-recessed" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="aspect-[16/9] rounded-md bg-sl-recessed" />
+          <div className="aspect-[16/9] rounded-md bg-sl-recessed" />
+        </div>
       </div>
     </div>
   );
@@ -169,6 +210,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
   const [activeTab, setActiveTab] = useState<ActiveTab>("equipment");
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
   const [result, setResult] = useState<SiteLensResponse | null>(null);
+  const [fetchedZoneContext, setFetchedZoneContext] = useState<ZoneContext | null>(null);
   const [busy, setBusy] = useState(false);
   const [resolvingKey, setResolvingKey] = useState<string | null>(null);
   const [handoffError, setHandoffError] = useState<string | null>(null);
@@ -177,26 +219,82 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
   const [registryOpen, setRegistryOpen] = useState(false);
   const [registryTab, setRegistryTab] = useState<RegistryTab>("po_lines");
   const [copiedHash, setCopiedHash] = useState(false);
+  const [copiedBrief, setCopiedBrief] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [auditDetailsOpen, setAuditDetailsOpen] = useState(false);
 
-  // Separate sequence counters prevent overlapping handoff and inspection calls from locking each other
+  // Separate sequence counters prevent overlapping overview, handoff, and inspection calls from clobbering each other
   const actionSeqRef = useRef(0);
+  const overviewSeqRef = useRef(0);
   const handoffSeqRef = useRef(0);
+  const activeProjectIdRef = useRef(activeProjectId);
+  activeProjectIdRef.current = activeProjectId;
+  const abortControllerRef = useRef<AbortController | null>(null);
   const lastTriggerNonceRef = useRef(0);
   const lastFailedRetryRef = useRef<(() => Promise<void>) | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const briefTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cmdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setCopiedHash(false);
+    setCopiedBrief(false);
+    setAuditDetailsOpen(false);
   }, [result?.request_id]);
 
   useEffect(() => {
     return () => {
+      abortControllerRef.current?.abort();
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (briefTimerRef.current) clearTimeout(briefTimerRef.current);
       if (cmdTimerRef.current) clearTimeout(cmdTimerRef.current);
     };
   }, []);
+
+  // Optional zone context enrichment when result has a target/expected zone without embedded context
+  useEffect(() => {
+    if (!result || result.matched_entities.length === 0) {
+      setFetchedZoneContext(null);
+      return;
+    }
+    const entity = result.matched_entities[0];
+    if (!entity) {
+      setFetchedZoneContext(null);
+      return;
+    }
+    const hasEmbedded =
+      Array.isArray(entity.nearby_in_storage_zone) ||
+      Array.isArray(entity.same_target_zone_items) ||
+      Array.isArray(entity.zone_schedule_activities) ||
+      Boolean(entity.observed_zone_context) ||
+      Boolean(entity.expected_zone_context);
+
+    if (hasEmbedded) {
+      setFetchedZoneContext(null);
+      return;
+    }
+
+    const zoneId = String(entity.expected_zone ?? entity.target_zone_id ?? entity.observed_zone ?? "").trim();
+    if (!zoneId) {
+      setFetchedZoneContext(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    void fetchZoneContext(result.project_id, zoneId, controller.signal)
+      .then((ctx) => {
+        if (!controller.signal.aborted) {
+          setFetchedZoneContext(ctx);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setFetchedZoneContext(null);
+        }
+      });
+
+    return () => controller.abort();
+  }, [result]);
 
   const suggestedTags = useMemo(() => {
     const raw = (overview?.po_lines ?? [])
@@ -207,6 +305,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
 
   const refreshOverview = useCallback(
     async (projectId: string, seq?: number, surfaceError = false) => {
+      const ovSeq = ++overviewSeqRef.current;
       if (surfaceError) {
         setErrorMsg(null);
       }
@@ -216,6 +315,8 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
           listProjects().catch(() => [] as ProjectSummary[]),
           fetchHealth().catch(() => null),
         ]);
+        if (ovSeq !== overviewSeqRef.current) return;
+        if (projectId !== activeProjectIdRef.current) return;
         if (seq !== undefined && seq !== actionSeqRef.current) return;
         setOverview(ov);
         if (projList.length > 0) {
@@ -226,6 +327,8 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
         }
         onOverviewChange?.(ov);
       } catch (err) {
+        if (ovSeq !== overviewSeqRef.current) return;
+        if (projectId !== activeProjectIdRef.current) return;
         if (seq !== undefined && seq !== actionSeqRef.current) return;
         if (surfaceError) {
           const detail = err instanceof Error ? err.message : "Backend unavailable";
@@ -242,10 +345,24 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
     [onOverviewChange]
   );
 
+  const handleCancelCheck = useCallback(() => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    actionSeqRef.current += 1;
+    setBusy(false);
+    setActiveScenarioId(null);
+    toast("Verification check cancelled");
+  }, []);
+
   const handleRunDemo = useCallback(
     async (scenarioId: string) => {
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       const seq = ++actionSeqRef.current;
       handoffSeqRef.current += 1;
+      activeProjectIdRef.current = "PROJ-HORIZON-DC1";
       setResolvingKey(null);
       setHandoffError(null);
       setActiveProjectId("PROJ-HORIZON-DC1");
@@ -257,12 +374,12 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
         await handleRunDemo(scenarioId);
       };
       try {
-        const res = await runDemoScenario(scenarioId);
-        if (seq !== actionSeqRef.current) return;
+        const res = await runDemoScenario(scenarioId, controller.signal);
+        if (seq !== actionSeqRef.current || controller.signal.aborted) return;
         setResult(res);
         await refreshOverview("PROJ-HORIZON-DC1", seq, false);
       } catch (err) {
-        if (seq !== actionSeqRef.current) return;
+        if (isAbortError(err) || controller.signal.aborted || seq !== actionSeqRef.current) return;
         const detail = err instanceof Error ? err.message : "Request failed";
         setErrorMsg(`API connection error (${detail}). Check the FastAPI server and retry.`);
       } finally {
@@ -275,7 +392,25 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
   );
 
   useEffect(() => {
-    void refreshOverview("PROJ-HORIZON-DC1", undefined, false);
+    const mountOvSeq = ++overviewSeqRef.current;
+    void (async () => {
+      try {
+        const [ov, projList, health] = await Promise.all([
+          fetchOverview("PROJ-HORIZON-DC1"),
+          listProjects().catch(() => [] as ProjectSummary[]),
+          fetchHealth().catch(() => null),
+        ]);
+        if (mountOvSeq !== overviewSeqRef.current) return;
+        if (activeProjectIdRef.current !== "PROJ-HORIZON-DC1") return;
+        setOverview(ov);
+        if (projList.length > 0) setProjects(projList);
+        if (health?.mode === "hybrid" || health?.mode === "local") setBackendMode(health.mode);
+        onOverviewChange?.(ov);
+      } catch {
+        // Surfacing handled by initial scenario or blank mode below
+      }
+    })();
+
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (params.has("blank") && params.get("demo") !== "1") {
@@ -302,11 +437,14 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
   }, [externalTrigger, handleRunDemo]);
 
   async function handleSelectProject(nextProjectId: string) {
+    abortControllerRef.current?.abort();
     const seq = ++actionSeqRef.current;
     handoffSeqRef.current += 1;
+    activeProjectIdRef.current = nextProjectId;
     setActiveProjectId(nextProjectId);
     setActiveScenarioId(null);
     setResult(null);
+    setFetchedZoneContext(null);
     setOverview(null);
     onOverviewChange?.(null);
     setBusy(false);
@@ -319,8 +457,10 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
   }
 
   async function handleProjectImported(summary: ProjectSummary) {
+    abortControllerRef.current?.abort();
     const seq = ++actionSeqRef.current;
     handoffSeqRef.current += 1;
+    activeProjectIdRef.current = summary.project_id;
     setProjects((prev) => {
       const filtered = prev.filter((p) => p.project_id !== summary.project_id);
       return [...filtered, summary];
@@ -328,6 +468,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
     setActiveProjectId(summary.project_id);
     setActiveScenarioId(null);
     setResult(null);
+    setFetchedZoneContext(null);
     setOverview(null);
     onOverviewChange?.(null);
     setBusy(false);
@@ -339,7 +480,11 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
     await refreshOverview(summary.project_id, seq, true);
   }
 
-  async function runAction(fn: () => Promise<SiteLensResponse>) {
+  async function runAction(fn: (signal?: AbortSignal) => Promise<SiteLensResponse>) {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     const seq = ++actionSeqRef.current;
     const projectSnapshot = activeProjectId;
     handoffSeqRef.current += 1;
@@ -352,12 +497,12 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
       await runAction(fn);
     };
     try {
-      const res = await fn();
-      if (seq !== actionSeqRef.current) return;
+      const res = await fn(controller.signal);
+      if (seq !== actionSeqRef.current || controller.signal.aborted) return;
       setResult(res);
       await refreshOverview(projectSnapshot, seq, false);
     } catch (err) {
-      if (seq !== actionSeqRef.current) return;
+      if (isAbortError(err) || controller.signal.aborted || seq !== actionSeqRef.current) return;
       const msg = err instanceof Error ? err.message : "Inspection request failed.";
       setErrorMsg(msg);
       toast.error(msg);
@@ -382,7 +527,10 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
     try {
       const res = await resolveHandoff(handoffId, selectedEntityId, decision);
       if (hSeq !== handoffSeqRef.current) return;
-      setResult(res);
+      // CLICK-PATH-004: Only update the main workbench result if resolving the currently displayed handoff (or when blank)
+      if (!result || result.handoff_id === handoffId) {
+        setResult(res);
+      }
       toast.success("Handoff decision committed to audit ledger");
       await refreshOverview(projectSnapshot, actionSeqRef.current, false);
     } catch (err) {
@@ -412,6 +560,18 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
     copyTimerRef.current = setTimeout(() => setCopiedHash(false), 1800);
   }
 
+  async function handleCopyCrewBrief(currentResult: SiteLensResponse) {
+    const ok = await copyTextSafe(buildCrewBriefText(currentResult));
+    if (!ok) {
+      toast.error("Clipboard copy unavailable");
+      return;
+    }
+    if (briefTimerRef.current) clearTimeout(briefTimerRef.current);
+    setCopiedBrief(true);
+    toast.success("Copied crew instructions");
+    briefTimerRef.current = setTimeout(() => setCopiedBrief(false), 1800);
+  }
+
   async function handleCopyLaunchCmd() {
     const ok = await copyTextSafe(UVICORN_LAUNCH_CMD);
     if (!ok) {
@@ -429,13 +589,14 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
   const confPct = result ? Math.round(result.confidence * 100) : 0;
   const verdictTone: VerdictTone = result ? getVerdictTone(result) : "warn";
   const verdictStyles = VERDICT_BANNER_CLASSES[verdictTone];
+  const crewGuidance = result ? formatCrewGuidance(result) : null;
   const modelModeLabel =
     result?.telemetry.mode === "hybrid" || (result == null && backendMode === "hybrid")
       ? "Hybrid"
       : "Local";
 
   const isNetworkError = errorMsg
-    ? /failed to fetch|networkerror|load failed|err_connection|network request|unavailable/i.test(
+    ? /failed to fetch|networkerror|load failed|err_connection|network request|unavailable|api connection error/i.test(
         errorMsg
       )
     : false;
@@ -444,9 +605,9 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
     <div className="co-stock overflow-hidden min-w-0">
       <p className="sr-only" role="status" aria-live="polite">
         {busy
-          ? `Running verification check for ${activeProjectId}`
+          ? `Checking capture against specs and drawings for ${activeProjectId}`
           : result
-            ? `${result.verdict}: ${result.summary}`
+            ? `${formatVerdictHeadline(result.verdict)}: ${result.summary}`
             : `${activeProjectId} ready`}
       </p>
 
@@ -464,7 +625,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             aria-label="Active project"
             value={activeProjectId}
             onChange={(e) => void handleSelectProject(e.target.value)}
-            className="min-h-[38px] w-full sm:w-auto lg:max-w-[260px] xl:max-w-[320px] max-w-full truncate rounded-inner border border-sl-hairline-strong bg-sl-surface px-3 py-1.5 text-xs font-medium text-sl-ink focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+            className="min-h-[44px] w-full sm:w-auto lg:max-w-[260px] xl:max-w-[320px] max-w-full truncate rounded-inner border border-sl-hairline-strong bg-sl-surface px-3 py-1.5 text-xs font-medium text-sl-ink focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
           >
             {projects.length === 0 ? (
               <option value={activeProjectId}>{activeProjectId}</option>
@@ -491,7 +652,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                   setRegistryOpen(true);
                 }}
                 aria-label={`Review ${openHandoffCount} open handoffs in Registry`}
-                className="border-l border-sl-hairline-strong pl-3 font-medium text-sl-hold underline underline-offset-4 hover:text-sl-ink transition-colors whitespace-nowrap"
+                className="border-l border-sl-hairline-strong pl-3 min-h-[44px] inline-flex items-center font-medium text-sl-hold underline underline-offset-4 hover:text-sl-ink transition-colors whitespace-nowrap"
               >
                 {openHandoffCount} open
               </button>
@@ -512,6 +673,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             type="button"
             variant="outline"
             size="sm"
+            className="min-h-[44px]"
             onClick={() => {
               setRegistryTab(openHandoffCount > 0 ? "handoffs" : "po_lines");
               setRegistryOpen(true);
@@ -524,6 +686,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             type="button"
             variant="brand"
             size="sm"
+            className="min-h-[44px]"
             onClick={() => {
               setRegistryTab("import");
               setRegistryOpen(true);
@@ -538,9 +701,20 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
       {/* Horizontal Flush Dispatch Bar (2 rows of 3 full-width readable cells — zero truncation) */}
       <div
         role="region"
-        aria-label="Field verification scenarios"
+        aria-label="Sample Horizon jobsite checks"
         className="border-b border-sl-hairline bg-sl-recessed min-w-0"
       >
+        <div className="px-4 py-2 border-b border-sl-hairline bg-sl-surface/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-sl-secondary">
+            Sample Horizon jobsite checks{" "}
+            <span className="text-sl-mute font-normal">(switches to demo site)</span>
+          </span>
+          {activeProjectId !== "PROJ-HORIZON-DC1" && (
+            <span className="text-sl-brand font-medium">
+              Currently inspecting {activeProjectId}
+            </span>
+          )}
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-y sm:divide-y-0 sm:grid-flow-row min-w-0">
           {WORKBENCH_PRESETS.map((preset) => {
             const isSelected = activeScenarioId === preset.id;
@@ -552,7 +726,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                 disabled={busy}
                 aria-pressed={isSelected}
                 onClick={() => void handleRunDemo(preset.id)}
-                className={`flex items-center justify-between gap-2 min-w-0 min-h-[42px] px-4 py-2 border-b border-r border-sl-hairline text-xs transition-colors duration-150 disabled:opacity-55 ${
+                className={`flex items-center justify-between gap-2 min-w-0 min-h-[44px] px-4 py-2 border-b border-r border-sl-hairline text-xs transition-colors duration-150 disabled:opacity-55 ${
                   isSelected
                     ? isCriticalPreset
                       ? "bg-sl-surface text-sl-ink font-medium shadow-[inset_0_-2px_0_0_rgb(var(--sl-hold))]"
@@ -587,6 +761,14 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             hasResult={Boolean(result)}
             suggestedTags={suggestedTags}
             zoneOptions={overview?.zones.map((z) => z.zone_id) ?? []}
+            zoneItems={overview?.zones ?? []}
+            scheduleItems={(overview?.schedule ?? [])
+              .map((s) => ({
+                activity_id: String(s.activity_id ?? ""),
+                title: typeof s.title === "string" ? s.title : undefined,
+                zone_id: typeof s.zone_id === "string" ? s.zone_id : undefined,
+              }))
+              .filter((s) => Boolean(s.activity_id))}
             poOptions={Array.from(
               new Set(
                 (overview?.po_lines ?? [])
@@ -598,28 +780,32 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             busy={busy}
             onRunDemo={(id) => void handleRunDemo(id)}
             onUploadEquipment={(f, zone) =>
-              void runAction(() =>
-                uploadEquipmentPhoto(f, zone || undefined, undefined, activeProjectId)
+              void runAction((signal) =>
+                uploadEquipmentPhoto(f, zone || undefined, undefined, activeProjectId, signal)
               )
             }
             onUploadSlip={(f, po) =>
-              void runAction(() => uploadPackingSlip(f, po || undefined, activeProjectId))
+              void runAction((signal) => uploadPackingSlip(f, po || undefined, activeProjectId, signal))
             }
-            onUploadAudio={(f) => void runAction(() => uploadSiteWalkAudio(f, activeProjectId))}
+            onUploadAudio={(f) =>
+              void runAction((signal) => uploadSiteWalkAudio(f, activeProjectId, signal))
+            }
             onSubmitTranscript={(txt) =>
-              void runAction(() => processTranscriptMemo(txt, activeProjectId))
+              void runAction((signal) => processTranscriptMemo(txt, activeProjectId, signal))
             }
-            onLocateMaterial={(q) => void runAction(() => locateMaterial(q, activeProjectId))}
+            onLocateMaterial={(q) =>
+              void runAction((signal) => locateMaterial(q, activeProjectId, signal))
+            }
           />
 
           <div className="border-t border-sl-hairline bg-sl-recessed px-5 py-4 space-y-2.5 text-xs">
             <div className="font-medium text-sl-ink">
-              Verification envelope
+              Safety &amp; privacy checks
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
               <div>
-                <dt className="text-sl-mute">Confidence gate</dt>
-                <dd className="font-semibold text-sl-ink tabular-figures">78% auto-hold</dd>
+                <dt className="text-sl-mute">Auto-hold rule</dt>
+                <dd className="font-semibold text-sl-ink tabular-figures">Below 78% asks human</dd>
               </div>
               <div>
                 <dt className="text-sl-mute">Indexed zones</dt>
@@ -629,11 +815,11 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
               </div>
               <div>
                 <dt className="text-sl-mute">Privacy filter</dt>
-                <dd className="font-semibold text-sl-ink">Local OpenCV</dd>
+                <dd className="font-semibold text-sl-ink">Faces &amp; names hidden</dd>
               </div>
               <div>
-                <dt className="text-sl-mute">Ledger hash</dt>
-                <dd className="font-semibold text-sl-ink">SHA-256</dd>
+                <dt className="text-sl-mute">Audit receipt</dt>
+                <dd className="font-semibold text-sl-ink">SHA-256 locked</dd>
               </div>
             </dl>
           </div>
@@ -648,27 +834,30 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
                   <div className="text-sm font-bold text-sl-ink">
-                    {isNetworkError ? (
-                      <>
-                        FastAPI verification backend unreachable on{" "}
-                        <span className="tabular-figures text-xs font-semibold">127.0.0.1:8000</span>
-                      </>
-                    ) : (
-                      "Verification request rejected by SiteLens API"
-                    )}
+                    {isNetworkError
+                      ? "Can’t reach the SiteLens check service right now"
+                      : "Could not complete this check"}
                   </div>
                   <p className="text-xs text-sl-secondary leading-relaxed break-words">
-                    {errorMsg}
+                    {isNetworkError
+                      ? "Make sure the SiteLens backend is running locally, then click Retry check."
+                      : errorMsg}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <Button variant="outline" size="sm" onClick={() => setErrorMsg(null)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="min-h-[44px]"
+                    onClick={() => setErrorMsg(null)}
+                  >
                     Dismiss
                   </Button>
                   {lastFailedRetryRef.current && (
                     <Button
                       variant="brand"
                       size="sm"
+                      className="min-h-[44px]"
                       onClick={() => {
                         setErrorMsg(null);
                         const retryFn = lastFailedRetryRef.current;
@@ -683,41 +872,49 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
               </div>
 
               {isNetworkError && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-sl-cmd px-3.5 py-2.5 text-xs text-white">
-                  <div className="flex items-center gap-2 min-w-0 font-mono">
-                    <Terminal className="w-3.5 h-3.5 text-sl-brand-bright shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    <code className="truncate">{UVICORN_LAUNCH_CMD}</code>
+                <details className="rounded-inner border border-sl-hairline-strong bg-sl-surface p-3 text-xs">
+                  <summary className="cursor-pointer font-medium text-sl-ink min-h-[28px] flex items-center">
+                    Developer setup details
+                  </summary>
+                  <div className="mt-2.5 space-y-2">
+                    <p className="text-sl-secondary break-words">{errorMsg}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-sl-cmd px-3.5 py-2.5 text-xs text-white">
+                      <div className="flex items-center gap-2 min-w-0 font-mono">
+                        <Terminal className="w-3.5 h-3.5 text-sl-brand-bright shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                        <code className="truncate">{UVICORN_LAUNCH_CMD}</code>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyLaunchCmd()}
+                        className="min-h-[44px] inline-flex items-center gap-1.5 rounded-stock border border-sl-cmd-border bg-sl-cmd-surface px-3 py-1 text-xs font-medium text-white hover:border-sl-brand-bright whitespace-nowrap transition-colors duration-150 shrink-0"
+                      >
+                        {copiedCmd ? (
+                          <>
+                            <Check className="w-3 h-3 text-sl-brand-bright" strokeWidth={1.75} aria-hidden="true" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
+                            Copy command
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyLaunchCmd()}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-stock border border-sl-cmd-border bg-sl-cmd-surface px-3 py-1 text-xs font-medium text-white hover:border-sl-brand-bright whitespace-nowrap transition-colors duration-150 shrink-0"
-                  >
-                    {copiedCmd ? (
-                      <>
-                        <Check className="w-3 h-3 text-sl-brand-bright" strokeWidth={1.75} aria-hidden="true" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
-                        Copy command
-                      </>
-                    )}
-                  </button>
-                </div>
+                </details>
               )}
             </div>
           )}
 
-          {busy && <LoadingSkeleton />}
+          {busy && <LoadingState onCancel={handleCancelCheck} />}
 
           {!busy && !result && (
             <div className="p-6 sm:p-8 space-y-4">
               <div className="space-y-1.5">
-                <div className="text-sm font-bold text-sl-ink">
+                <h2 className="text-base font-bold text-sl-ink">
                   {activeProjectId} ready for inspection
-                </div>
+                </h2>
                 <p className="text-sm text-sl-secondary leading-relaxed max-w-[60ch]">
                   Upload a nameplate photo, gate packing slip, site-walk memo, or locate an
                   indexed asset tag on the left. Open{" "}
@@ -727,7 +924,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                       setRegistryTab("po_lines");
                       setRegistryOpen(true);
                     }}
-                    className="min-h-[28px] py-0.5 underline underline-offset-4 text-sl-ink font-semibold hover:text-sl-brand"
+                    className="min-h-[44px] inline-flex items-center py-0.5 underline underline-offset-4 text-sl-ink font-semibold hover:text-sl-brand"
                   >
                     Registry ({poCount} PO lines)
                   </button>{" "}
@@ -744,10 +941,10 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="tabular-figures"
+                      className="min-h-[44px] tabular-figures"
                       onClick={() => {
                         setActiveTab("warehouse");
-                        void runAction(() => locateMaterial(tag, activeProjectId));
+                        void runAction((signal) => locateMaterial(tag, activeProjectId, signal));
                       }}
                     >
                       {tag}
@@ -766,44 +963,41 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
               transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
               className="divide-y divide-sl-hairline min-w-0"
             >
-              {/* Verdict Header */}
-              <div className={`p-5 space-y-3.5 ${verdictStyles.container}`}>
+              {/* Crew-First Verdict Header */}
+              <div className={`p-5 space-y-4 ${verdictStyles.container}`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <div className="flex items-start gap-2.5 min-w-0">
                     {verdictTone === "ok" ? (
                       <CheckCircle2
-                        className="w-4 h-4 text-sl-brand shrink-0"
+                        className="w-5 h-5 text-sl-brand shrink-0 mt-0.5"
                         strokeWidth={1.75}
                         aria-hidden="true"
                       />
                     ) : verdictTone === "warn" ? (
                       <HelpCircle
-                        className="w-4 h-4 text-sl-ink shrink-0"
+                        className="w-5 h-5 text-sl-ink shrink-0 mt-0.5"
                         strokeWidth={1.75}
                         aria-hidden="true"
                       />
                     ) : (
                       <AlertOctagon
-                        className="w-4 h-4 text-sl-hold shrink-0"
+                        className="w-5 h-5 text-sl-hold shrink-0 mt-0.5"
                         strokeWidth={1.75}
                         aria-hidden="true"
                       />
                     )}
-                    <span
-                      className={`text-sm sm:text-base font-medium break-words ${verdictStyles.headline}`}
+                    <h2
+                      className={`text-base sm:text-lg font-semibold break-words ${verdictStyles.headline}`}
                     >
                       {formatVerdictHeadline(result.verdict)}
-                    </span>
-                    <span className="tabular-figures text-xs font-medium border-l border-sl-hairline-strong pl-2.5 text-sl-secondary">
-                      {result.verdict}
-                    </span>
+                    </h2>
                   </div>
 
                   <HintTooltip label="Verdicts below 78% confidence escalate automatically to human review">
                     <div
                       tabIndex={0}
                       role="note"
-                      aria-label="Confidence score and 78% automated hold threshold"
+                      aria-label={`Confidence ${confPct}%, 78% automated hold threshold`}
                       className="flex flex-col items-end gap-1 shrink-0 cursor-help text-left rounded-inner px-2 py-1 -mx-2 -my-1 whitespace-nowrap"
                     >
                       <div className="flex items-center gap-2.5 tabular-figures text-xs">
@@ -836,38 +1030,103 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
 
                 <p className="text-sm text-sl-ink leading-relaxed max-w-[68ch]">{result.summary}</p>
 
-                {/* Audit & Provenance Strip */}
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-2.5 border-t border-sl-hairline text-xs text-sl-secondary tabular-figures">
+                {/* Crew "What to do next" Card */}
+                {crewGuidance && (
+                  <div className="rounded-inner border border-sl-hairline-strong bg-sl-surface p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-sl-ink">
+                        What to do next
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyCrewBrief(result)}
+                        className="min-h-[44px] px-3.5 py-1.5 co-btn-card inline-flex items-center gap-1.5 text-xs font-medium text-sl-ink whitespace-nowrap"
+                      >
+                        {copiedBrief ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-sl-brand" strokeWidth={2} aria-hidden="true" />
+                            <span>Copied instructions</span>
+                          </>
+                        ) : (
+                          <>
+                            <ClipboardCopy className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Copy crew instructions</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="space-y-0.5">
+                        <dt className="text-sl-mute font-medium">Who</dt>
+                        <dd className="font-semibold text-sl-ink leading-snug">{crewGuidance.who}</dd>
+                      </div>
+                      <div className="space-y-0.5">
+                        <dt className="text-sl-mute font-medium">When</dt>
+                        <dd className="font-semibold text-sl-ink leading-snug">{crewGuidance.when}</dd>
+                      </div>
+                      <div className="space-y-0.5 sm:col-span-1">
+                        <dt className="text-sl-mute font-medium">Action</dt>
+                        <dd className="font-semibold text-sl-ink leading-snug">{crewGuidance.action}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                )}
+
+                {/* Privacy Status & Collapsible Audit Receipt Strip */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-sl-secondary">
                   <span className="inline-flex items-center gap-1.5 font-medium text-sl-ink">
                     <ShieldCheck className="w-3.5 h-3.5 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                    PII scrubbed ({result.privacy_audit.faces_blurred} faces blurred)
+                    Worker faces &amp; names hidden ({result.privacy_audit.faces_blurred} faces blurred)
                   </span>
-                  <span>Latency {result.telemetry.latency_ms} ms</span>
-                  <span>Cost ${result.telemetry.estimated_cost_usd.toFixed(5)}</span>
-                  <span className="text-sl-mute">{result.telemetry.models_used.join(" + ")}</span>
-                  <HintTooltip label="Copy full SHA-256 verification digest">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyHash(result.evidence_hash)}
-                      className="min-h-[36px] px-3 py-1 co-btn-card inline-flex items-center gap-1.5 text-xs font-medium text-sl-ink whitespace-nowrap"
-                    >
-                      {copiedHash ? (
-                        <>
-                          <Check className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
-                          Copied hash
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
-                          {result.evidence_hash.slice(0, 18)}…
-                        </>
-                      )}
-                    </button>
-                  </HintTooltip>
+
+                  <button
+                    type="button"
+                    aria-expanded={auditDetailsOpen}
+                    onClick={() => setAuditDetailsOpen((prev) => !prev)}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1 co-btn-card text-xs font-medium text-sl-ink whitespace-nowrap"
+                  >
+                    <span>Audit receipt &amp; technical details</span>
+                    {auditDetailsOpen ? (
+                      <ChevronUp className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
+
+                {auditDetailsOpen && (
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2.5 border-t border-sl-hairline text-xs text-sl-secondary tabular-figures">
+                    <span className="font-semibold text-sl-ink">{result.verdict}</span>
+                    <span>Latency {result.telemetry.latency_ms} ms</span>
+                    <span>Cost ${result.telemetry.estimated_cost_usd.toFixed(5)}</span>
+                    <span className="text-sl-mute">{result.telemetry.models_used.join(" + ")}</span>
+                    <HintTooltip label="Copy full SHA-256 verification digest">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyHash(result.evidence_hash)}
+                        className="min-h-[44px] px-3 py-1 co-btn-card inline-flex items-center gap-1.5 text-xs font-medium text-sl-ink whitespace-nowrap"
+                      >
+                        {copiedHash ? (
+                          <>
+                            <Check className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
+                            Copied hash
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
+                            {result.evidence_hash.slice(0, 18)}…
+                          </>
+                        )}
+                      </button>
+                    </HintTooltip>
+                  </div>
+                )}
               </div>
 
               <FloorplanOverlay result={result} />
+
+              <ZoneContextCard result={result} fetchedZoneContext={fetchedZoneContext} />
 
               <DeliveryDiffTable result={result} />
 
@@ -923,12 +1182,12 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                   {result.recommended_actions.map((a, idx) => {
                     const isClear = a.action.startsWith("CLEAR_") || a.action.startsWith("APPROVE_");
                     const isHold =
-                      !a.requires_approval &&
-                      (a.action.startsWith("HOLD_") ||
-                        a.action.startsWith("ISSUE_") ||
-                        a.action.startsWith("QUARANTINE") ||
-                        a.action.startsWith("SUBMIT_OSD") ||
-                        a.action.startsWith("NOTIFY_"));
+                      a.action.startsWith("HOLD_") ||
+                      a.action.startsWith("ISSUE_") ||
+                      a.action.startsWith("QUARANTINE") ||
+                      a.action.startsWith("SUBMIT_OSD") ||
+                      a.action.startsWith("NOTIFY_") ||
+                      a.action.startsWith("FLAG_");
                     return (
                       <li key={`${a.action}-${a.target}-${idx}`} className="py-2.5 min-w-0">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -944,12 +1203,14 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                                   : "bg-sl-recessed text-sl-ink border border-sl-hairline-strong"
                             }`}
                           >
-                            {a.requires_approval
-                              ? "Human sign-off"
-                              : isClear
-                                ? "Cleared"
-                                : isHold
-                                  ? "Immediate hold"
+                            {isHold
+                              ? a.requires_approval
+                                ? "Hold · PM sign-off"
+                                : "Immediate hold"
+                              : a.requires_approval
+                                ? "Human sign-off"
+                                : isClear
+                                  ? "Cleared"
                                   : "Action queued"}
                           </span>
                         </div>

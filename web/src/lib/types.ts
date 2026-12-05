@@ -145,6 +145,54 @@ export interface ProjectImportPayload {
   }>;
 }
 
+export interface ZoneStagedItem {
+  inventory_id: string;
+  asset_tag: string;
+  po_id: string;
+  rack_or_bay: string;
+  status: string;
+  target_zone_id: string;
+  scheduled_activity_id: string;
+}
+
+export interface ZonePlannedPoItem {
+  po_id: string;
+  line_number: number;
+  asset_tag: string;
+  description: string;
+  ordered_qty: number;
+  previously_received_qty: number;
+  po_status: string;
+}
+
+export interface ZoneScheduleActivity {
+  activity_id: string;
+  title: string;
+  status: string;
+  float_days: number;
+  planned_finish: string;
+}
+
+export interface SiblingSheetZone {
+  zone_id: string;
+  name: string;
+  grid: string;
+  pin_x: number;
+  pin_y: number;
+}
+
+export interface ZoneContext {
+  zone_id: string;
+  zone_name: string;
+  level: string;
+  sheet: string;
+  grid: string;
+  staged_here: ZoneStagedItem[];
+  planned_po_items: ZonePlannedPoItem[];
+  schedule_activities: ZoneScheduleActivity[];
+  sibling_sheet_zones: SiblingSheetZone[];
+}
+
 export interface ProjectOverview {
   project_id: string;
   zones: DrawingZone[];

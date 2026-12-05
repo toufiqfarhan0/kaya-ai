@@ -86,15 +86,22 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
                     }`}
                   />
 
-                  <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2.5">
-                    {Boolean(item.timestamp) && (
-                      <span className="tabular-figures text-xs font-medium px-2 py-0.5 rounded-stock bg-sl-recessed text-sl-secondary shrink-0">
-                        {String(item.timestamp ?? "")}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {Boolean(item.timestamp) && (
+                        <span className="tabular-figures text-xs font-medium px-2 py-0.5 rounded-stock bg-sl-recessed text-sl-secondary shrink-0">
+                          {String(item.timestamp ?? "")}
+                        </span>
+                      )}
+                      <span className="font-medium text-sl-ink break-words">
+                        {String(item.title ?? item.asset_tag ?? item.activity_id ?? "")}
                       </span>
+                    </div>
+                    {Boolean(item.note) && (
+                      <div className="text-xs text-sl-mute break-words leading-relaxed">
+                        {String(item.note)}
+                      </div>
                     )}
-                    <span className="font-medium text-sl-ink break-words">
-                      {String(item.title ?? item.asset_tag ?? item.activity_id ?? "")}
-                    </span>
                   </div>
 
                   {hasDelta && (
@@ -159,6 +166,21 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
                   </Button>
                 );
               })}
+
+              <div className="pt-1 flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy || Boolean(resolvingKey)}
+                  onClick={() => onResolveHandoff(result.handoff_id!, result.handoff_id!, "REJECT_FLAG")}
+                  className="min-h-[44px]"
+                >
+                  {resolvingKey === `${result.handoff_id}:${result.handoff_id}`
+                    ? "Flagging…"
+                    : "None of these / Flag for PM"}
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-inner border border-sl-hairline bg-sl-surface p-3 text-xs text-sl-secondary">
@@ -168,6 +190,7 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
                 variant="outline"
                 disabled={busy || Boolean(resolvingKey)}
                 onClick={() => onResolveHandoff(result.handoff_id!, result.handoff_id!, "REJECT_FLAG")}
+                className="min-h-[44px]"
               >
                 {resolvingKey === `${result.handoff_id}:${result.handoff_id}`
                   ? "Closing…"

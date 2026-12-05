@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 ToolStatus = Literal["OK", "ACTION_REQUIRED", "NEEDS_HUMAN_REVIEW", "NO_MATCH", "ERROR"]
 
@@ -194,6 +194,15 @@ class ImportPoLineInput(BaseModel):
     submittal_id: str | None = None
     expected_voltage: str = Field(default="N/A", max_length=32)
 
+    @model_validator(mode="after")
+    def validate_received_qty(self) -> ImportPoLineInput:
+        if self.previously_received_qty > self.ordered_qty:
+            raise ValueError(
+                f"PO line '{self.po_id}:{self.line_number}' has previously_received_qty "
+                f"({self.previously_received_qty}) exceeding ordered_qty ({self.ordered_qty})."
+            )
+        return self
+
 
 class ImportScheduleInput(BaseModel):
     """Schedule activity record for custom project import."""
@@ -243,3 +252,62 @@ class ProjectImportRequest(BaseModel):
     schedule: list[ImportScheduleInput] = Field(default_factory=list, max_length=500)
     warehouse: list[ImportWarehouseInput] = Field(default_factory=list, max_length=500)
     submittals: list[ImportSubmittalInput] = Field(default_factory=list, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_referential_integrity(self) -> ProjectImportRequest:
+        zone_ids: set[str] = set()
+        for zone in self.zones:
+            if zone.zone_id in zone_ids:
+                raise ValueError(f"Duplicate zone_id '{zone.zone_id}' in project import.")
+            zone_ids.add(zone.zone_id)
+
+        po_keys: set[tuple[str, int]] = set()
+        for line in self.po_lines:
+            key = (line.po_id, line.line_number)
+            if key in po_keys:
+                raise ValueError(f"Duplicate PO line '{line.po_id}:{line.line_number}' in project import.")
+            po_keys.add(key)
+
+        submittal_ids: set[str] = set()
+        for sub in self.submittals:
+            if sub.submittal_id in submittal_ids:
+                raise ValueError(f"Duplicate submittal_id '{sub.submittal_id}' in project import.")
+            submittal_ids.add(sub.submittal_id)
+
+        activity_ids: set[str] = set()
+        for act in self.schedule:
+            if act.activity_id in activity_ids:
+                raise ValueError(f"Duplicate activity_id '{act.activity_id}' in project import.")
+            activity_ids.add(act.activity_id)
+            if act.zone_id not in zone_ids:
+                raise ValueError(
+                    f"Schedule activity '{act.activity_id}' references unknown zone '{act.zone_id}'."
+                )
+
+        inventory_ids: set[str] = set()
+        for inv in self.warehouse:
+            if inv.inventory_id in inventory_ids:
+                raise ValueError(f"Duplicate inventory_id '{inv.inventory_id}' in project import.")
+            inventory_ids.add(inv.inventory_id)
+            if inv.storage_zone_id not in zone_ids:
+                raise ValueError(
+                    f"Warehouse item '{inv.inventory_id}' references unknown storage zone '{inv.storage_zone_id}'."
+                )
+            if inv.target_zone_id not in zone_ids:
+                raise ValueError(
+                    f"Warehouse item '{inv.inventory_id}' references unknown target zone '{inv.target_zone_id}'."
+                )
+
+        for line in self.po_lines:
+            if line.expected_zone_id not in zone_ids:
+                raise ValueError(
+                    f"PO line '{line.po_id}:{line.line_number}' references unknown zone '{line.expected_zone_id}'."
+                )
+            if line.submittal_id is not None and line.submittal_id.strip():
+                if line.submittal_id not in submittal_ids:
+                    raise ValueError(
+                        f"PO line '{line.po_id}:{line.line_number}' references unknown submittal "
+                        f"'{line.submittal_id}'."
+                    )
+
+        return self
