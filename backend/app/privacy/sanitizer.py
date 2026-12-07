@@ -35,8 +35,9 @@ _SYNTHETIC_ACTOR_RE = re.compile(
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(
     r"\+\d{1,3}[\s.-]?(?:\(\d{2,5}\)|\d{2,5})(?:[\s.-]?\d{2,5}){1,3}\b"
-    r"|(?:\(\d{3}\)|\b\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b"
-    r"|\b\d{10}\b"
+    r"|(?:\(\d{3}\)|(?<![A-Za-z0-9-])\d{3})[\s.-]?\d{3}[\s.-]?\d{4}(?![A-Za-z0-9-])"
+    r"|(?<![A-Za-z0-9-])(?!20\d{2}[\s.-])\d{3}[\s.-]\d{2,3}[\s.-]\d{4}(?![A-Za-z0-9-])"
+    r"|(?<![A-Za-z0-9-])\d{10}(?![A-Za-z0-9-])"
 )
 _NAMED_ROLE_RE = re.compile(
     r"\b(?i:driver|superintendent|foreman|engineer|inspector|project\s+manager|supervisor|manager|clerk|lead|technician|tech|operator|coordinator|pm|dr\.?|mr\.?|ms\.?|mrs\.?)"

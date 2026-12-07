@@ -38,11 +38,14 @@ _WORD_NUMBERS: dict[str, int] = {
     "thirteen": 13,
     "fourteen": 14,
 }
+_NUM_WORD_RE = r"\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen"
 _DAY_SLIP_RE = re.compile(
-    r"\b(?:slipp?ed|slip|delay(?:ed)?(?:\s+by)?)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\s+days?\b"
-    r"|\b(\d+)-day\s+delay\b",
+    rf"\b(?:(?:slipp?ed|slip|delay(?:ed)?|pushed\s+back|moved\s+(?:out|back)|postponed|held\s+up|extended)(?:\s+by)?|(?:late|behind)(?:\s+schedule)?\s+by)\s+({_NUM_WORD_RE})\s+days?\b"
+    r"|\b(\d+)-day\s+delay\b"
+    rf"|\b({_NUM_WORD_RE})\s+days?\s+(?:late|behind(?:\s+schedule)?)\b",
     re.IGNORECASE,
 )
+_DISJUNCTION_RE = re.compile(r"\b(?:OR\b|VERSUS\b|VS(?:\.|\b))", re.IGNORECASE)
 _DAY_EARLY_RE = re.compile(
     r"\b(?:(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+days?\s+(?:early|ahead(?:\s+of\s+schedule)?)"
     r"|(?:early|ahead(?:\s+of\s+schedule)?)\s*(?:by\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)?\s*days?)\b",
@@ -120,6 +123,50 @@ def _has_token(token: str, haystack: str) -> bool:
     if not token:
         return False
     return re.search(rf"(?<![A-Z0-9]){re.escape(token)}(?![A-Z0-9])", haystack) is not None
+
+
+def _find_disjoint_po_candidates(
+    upper: str,
+    seg_po_hits: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return PO hits joined by an explicit 'or / vs / versus' disjunction within a sentence."""
+    if len(seg_po_hits) < 2:
+        return []
+
+    disjoint_by_id: dict[str, dict[str, Any]] = {}
+    for sentence in re.split(r"(?<!\bVS)\.|[!?;\n]+", upper):
+        if not _DISJUNCTION_RE.search(sentence):
+            continue
+        mentions: list[tuple[int, int, dict[str, Any]]] = []
+        for po in seg_po_hits:
+            tokens = [str(po["asset_tag"]).upper(), str(po.get("sku", "")).upper()]
+            serial = str(po.get("serial", "")).upper()
+            if serial and serial != "SN-TBD":
+                tokens.append(serial)
+            for tok in dict.fromkeys(t for t in tokens if t):
+                for m in re.finditer(rf"(?<![A-Z0-9]){re.escape(tok)}(?![A-Z0-9])", sentence):
+                    mentions.append((m.start(), m.end(), po))
+        if len(mentions) < 2:
+            continue
+        mentions.sort(key=lambda item: (item[0], item[1]))
+        for idx in range(len(mentions) - 1):
+            _, end_a, po_a = mentions[idx]
+            start_b, _, po_b = mentions[idx + 1]
+            if str(po_a["id"]) == str(po_b["id"]) or start_b < end_a:
+                continue
+            if _DISJUNCTION_RE.search(sentence[end_a:start_b]):
+                disjoint_by_id[str(po_a["id"])] = po_a
+                disjoint_by_id[str(po_b["id"])] = po_b
+                back = idx
+                while back > 0:
+                    _, prev_end, prev_po = mentions[back - 1]
+                    cur_start, _, _ = mentions[back]
+                    if re.fullmatch(r"\s*,\s*", sentence[prev_end:cur_start]):
+                        disjoint_by_id[str(prev_po["id"])] = prev_po
+                        back -= 1
+                    else:
+                        break
+    return list(disjoint_by_id.values())
 
 
 @dataclass(frozen=True)
@@ -318,7 +365,8 @@ def map_site_walk(
 
         slip_m = _DAY_SLIP_RE.search(text)
         early_m = _DAY_EARLY_RE.search(text)
-        slip_days = _parse_day_count((slip_m.group(1) or slip_m.group(2)) if slip_m else "0")
+        slip_token = next((g for g in slip_m.groups() if g), "0") if slip_m else "0"
+        slip_days = _parse_day_count(slip_token)
         early_token = (early_m.group(1) or early_m.group(2)) if early_m else None
         early_days = (_parse_day_count(early_token) if early_token else 1) if early_m else 0
 
@@ -361,7 +409,11 @@ def map_site_walk(
                     )
                 )
 
-        for po in seg_po_hits:
+        disjoint_po_hits = _find_disjoint_po_candidates(upper, seg_po_hits)
+        disjoint_po_ids = {str(p["id"]) for p in disjoint_po_hits}
+        confirmed_po_hits = [p for p in seg_po_hits if str(p["id"]) not in disjoint_po_ids]
+
+        for po in confirmed_po_hits:
             citations.append(
                 Citation(
                     source_type="purchase_order",
@@ -389,152 +441,164 @@ def map_site_walk(
                     )
                 )
 
-        # Dynamic ambiguity detection & equipment keyword matching when no direct asset_tag/SKU hit
-        if not seg_po_hits:
-            candidate_group: list[dict[str, Any]] = []
-            if "SCHNEIDER" in upper and ("PANEL" in upper or "LEVEL 2" in upper):
-                candidate_group = [
-                    r
-                    for r in po_lines
-                    if "SCHNEIDER" in str(r["vendor"]).upper()
-                    and "PANEL" in str(r["model"]).upper()
-                    and "L2" in str(r["expected_zone_id"]).upper()
-                ]
-            else:
-                stop_words = {
-                    "MISSING",
-                    "LEVEL",
-                    "WAITING",
-                    "PANEL",
-                    "FLOOR",
-                    "CHECK",
-                    "ROOM",
-                    "AREA",
-                    "NORTH",
-                    "SOUTH",
-                    "EAST",
-                    "WEST",
-                    "SYSTEM",
-                    "EQUIPMENT",
-                    "STATUS",
-                    "UPDATE",
-                    "DELAY",
-                    "TODAY",
-                    "TOMORROW",
-                    "EARLY",
-                    "LATE",
-                    "HERE",
-                    "THERE",
-                    "WITH",
-                    "FROM",
-                    "THAT",
-                    "THIS",
-                    "WILL",
-                    "BEEN",
-                    "HAVE",
-                    "WERE",
-                    "READY",
-                    "AHEAD",
-                    "SCHEDULE",
-                    "DAYS",
-                    "WEEK",
-                    "NOTE",
-                    "HOLD",
-                    "APPROVED",
-                    "DECIDED",
-                    "REROUTE",
-                    "REROUTED",
-                    "RELOCATE",
-                    "RELOCATED",
-                    "EXPEDITE",
-                    "EXPEDITED",
-                    "NEED",
-                    "NEEDS",
-                    "NEEDED",
-                    "ABOUT",
-                    "INTO",
-                    "ONTO",
-                    "BEFORE",
-                    "AFTER",
-                    "WAIT",
-                    "SITE",
-                    "WALK",
-                    "WORK",
-                    "CREW",
-                    "TEAM",
-                }
-                words = {w for w in re.findall(r"[A-Z0-9-]{4,}", upper) if w not in stop_words}
-                if words:
-                    vendor_or_desc = [
+        # Dynamic ambiguity detection: explicit spoken disjunction ("TAG1 or TAG2"),
+        # unresolved Schneider Level 2 panel reference, or equipment keyword matching.
+        candidate_group: list[dict[str, Any]] = list(disjoint_po_hits)
+        if not candidate_group and "SCHNEIDER" in upper and ("PANEL" in upper or "LEVEL 2" in upper):
+            for sent in re.split(r"(?<!\bVS)\.|[!?;\n]+", upper):
+                if "SCHNEIDER" not in sent or ("PANEL" not in sent and "LEVEL 2" not in sent):
+                    continue
+                sent_has_po = any(
+                    _has_token(str(r["asset_tag"]).upper(), sent)
+                    or _has_token(str(r.get("sku", "")).upper(), sent)
+                    for r in seg_po_hits
+                )
+                if not sent_has_po:
+                    candidate_group = [
                         r
                         for r in po_lines
-                        if any(
-                            w in str(r.get("vendor", "")).upper()
-                            or w in str(r.get("model", "")).upper()
-                            or w in str(r.get("description", "")).upper()
-                            for w in words
-                        )
+                        if "SCHNEIDER" in str(r["vendor"]).upper()
+                        and "PANEL" in str(r["model"]).upper()
+                        and "L2" in str(r["expected_zone_id"]).upper()
                     ]
-                    if len(vendor_or_desc) >= 2:
-                        candidate_group = vendor_or_desc
-                    elif len(vendor_or_desc) == 1:
-                        only_po = vendor_or_desc[0]
-                        po_haystack = (
-                            f"{only_po.get('vendor', '')} {only_po.get('model', '')} "
-                            f"{only_po.get('description', '')}"
-                        ).upper()
-                        matched_kw = [w for w in words if w in po_haystack]
-                        if len(matched_kw) >= 2 or any(w in _DISTINCTIVE_EQUIP_KW for w in matched_kw):
-                            seg_po_hits.append(only_po)
-                            citations.append(
-                                Citation(
-                                    source_type="purchase_order",
-                                    doc_id=str(only_po["po_id"]),
-                                    ref=f"Line {only_po['line_number']} ({only_po['asset_tag']})",
-                                )
-                            )
-                            matched_entities.append(
-                                {
-                                    "entity_type": "po_line",
-                                    "id": only_po["id"],
-                                    "asset_tag": only_po["asset_tag"],
-                                    "po_id": only_po["po_id"],
-                                    "timestamp": ts_ref,
-                                    "note": text,
-                                }
-                            )
+                    break
 
-            if len(candidate_group) >= 2:
-                tags_preview = " or ".join(str(p["asset_tag"]) for p in candidate_group[:3])
-                for p in candidate_group:
-                    eid = str(p["id"])
-                    if eid not in ambiguous_seen_ids:
-                        ambiguous_seen_ids.add(eid)
-                        ambiguous_candidates.append(
-                            CandidateOption(
-                                entity_id=eid,
-                                entity_type="po_line",
-                                label=f"{p['asset_tag']} ({p['description']}) - {p['po_id']} L{p['line_number']}",
-                                score=round(1.0 / len(candidate_group), 2),
-                                zone_id=str(p["expected_zone_id"]),
-                                po_id=str(p["po_id"]),
+        if not seg_po_hits and not candidate_group:
+            stop_words = {
+                "MISSING",
+                "LEVEL",
+                "WAITING",
+                "PANEL",
+                "FLOOR",
+                "CHECK",
+                "ROOM",
+                "AREA",
+                "NORTH",
+                "SOUTH",
+                "EAST",
+                "WEST",
+                "SYSTEM",
+                "EQUIPMENT",
+                "STATUS",
+                "UPDATE",
+                "DELAY",
+                "TODAY",
+                "TOMORROW",
+                "EARLY",
+                "LATE",
+                "HERE",
+                "THERE",
+                "WITH",
+                "FROM",
+                "THAT",
+                "THIS",
+                "WILL",
+                "BEEN",
+                "HAVE",
+                "WERE",
+                "READY",
+                "AHEAD",
+                "SCHEDULE",
+                "DAYS",
+                "WEEK",
+                "NOTE",
+                "HOLD",
+                "APPROVED",
+                "DECIDED",
+                "REROUTE",
+                "REROUTED",
+                "RELOCATE",
+                "RELOCATED",
+                "EXPEDITE",
+                "EXPEDITED",
+                "NEED",
+                "NEEDS",
+                "NEEDED",
+                "ABOUT",
+                "INTO",
+                "ONTO",
+                "BEFORE",
+                "AFTER",
+                "WAIT",
+                "SITE",
+                "WALK",
+                "WORK",
+                "CREW",
+                "TEAM",
+            }
+            words = {w for w in re.findall(r"[A-Z0-9-]{4,}", upper) if w not in stop_words}
+            if words:
+                vendor_or_desc = [
+                    r
+                    for r in po_lines
+                    if any(
+                        w in str(r.get("vendor", "")).upper()
+                        or w in str(r.get("model", "")).upper()
+                        or w in str(r.get("description", "")).upper()
+                        for w in words
+                    )
+                ]
+                if len(vendor_or_desc) >= 2:
+                    candidate_group = vendor_or_desc
+                elif len(vendor_or_desc) == 1:
+                    only_po = vendor_or_desc[0]
+                    po_haystack = (
+                        f"{only_po.get('vendor', '')} {only_po.get('model', '')} "
+                        f"{only_po.get('description', '')}"
+                    ).upper()
+                    matched_kw = [w for w in words if w in po_haystack]
+                    if len(matched_kw) >= 2 or any(w in _DISTINCTIVE_EQUIP_KW for w in matched_kw):
+                        seg_po_hits.append(only_po)
+                        confirmed_po_hits.append(only_po)
+                        citations.append(
+                            Citation(
+                                source_type="purchase_order",
+                                doc_id=str(only_po["po_id"]),
+                                ref=f"Line {only_po['line_number']} ({only_po['asset_tag']})",
                             )
                         )
-                    citations.append(
-                        Citation(
-                            source_type="purchase_order",
-                            doc_id=str(p["po_id"]),
-                            ref=f"Line {p['line_number']} ({p['asset_tag']}) candidate at {ts_ref}",
+                        matched_entities.append(
+                            {
+                                "entity_type": "po_line",
+                                "id": only_po["id"],
+                                "asset_tag": only_po["asset_tag"],
+                                "po_id": only_po["po_id"],
+                                "timestamp": ts_ref,
+                                "note": text,
+                            }
+                        )
+
+        if len(candidate_group) >= 2:
+            tags_preview = " or ".join(str(p["asset_tag"]) for p in candidate_group[:3])
+            for p in candidate_group:
+                eid = str(p["id"])
+                if eid not in ambiguous_seen_ids:
+                    ambiguous_seen_ids.add(eid)
+                    ambiguous_candidates.append(
+                        CandidateOption(
+                            entity_id=eid,
+                            entity_type="po_line",
+                            label=f"{p['asset_tag']} ({p['description']}) - {p['po_id']} L{p['line_number']}",
+                            score=round(1.0 / len(candidate_group), 2),
+                            zone_id=str(p["expected_zone_id"]),
+                            po_id=str(p["po_id"]),
                         )
                     )
-                discrepancies.append(
-                    Discrepancy(
-                        code="AMBIGUOUS_SPOKEN_ENTITY",
-                        severity="MEDIUM",
-                        observed=f'Spoken reference at {ts_ref}: "{text}"',
-                        expected=f"Exact asset tag ({tags_preview})",
+                citations.append(
+                    Citation(
+                        source_type="purchase_order",
+                        doc_id=str(p["po_id"]),
+                        ref=f"Line {p['line_number']} ({p['asset_tag']}) candidate at {ts_ref}",
                     )
                 )
+            discrepancies.append(
+                Discrepancy(
+                    code="AMBIGUOUS_SPOKEN_ENTITY",
+                    severity="MEDIUM",
+                    observed=f'Spoken reference at {ts_ref}: "{text}"',
+                    expected=f"Exact asset tag ({tags_preview})",
+                )
+            )
 
         # Extract explicit field decisions / commitments
         seen_decisions: set[str] = set()
@@ -545,8 +609,8 @@ def map_site_walk(
                 continue
             seen_decisions.add(action_name)
             dec_target = (
-                str(seg_po_hits[0]["asset_tag"])
-                if seg_po_hits
+                str(confirmed_po_hits[0]["asset_tag"])
+                if confirmed_po_hits
                 else (
                     str(seg_act_hits[0]["activity_id"])
                     if seg_act_hits

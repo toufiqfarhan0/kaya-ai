@@ -24,8 +24,8 @@ _WHISPER_LOCK = threading.Lock()
 _WHISPER_MODEL: Any | None = None
 _WHISPER_UNAVAILABLE = False
 _WHISPER_INITIAL_PROMPT = (
-    "Construction site walk: CH-4B, GEN-01, ACT-204, HGR-L2-SET, LP-2A, LP-2B, "
-    "SWB-M1, PO-4419, PO-4422, YARD-PAD-01, Level 2, Level 3, Level 4."
+    "Construction site walk: equipment asset tags, purchase order numbers, "
+    "schedule activities, zones, and levels."
 )
 _DIARIZER_ROLES = ("SUPT-01", "ELEC-LEAD-02", "MECH-LEAD-01")
 
@@ -205,35 +205,81 @@ def is_whisper_ready() -> bool:
     return _WHISPER_MODEL is not None
 
 
-def _maybe_whisper_audio(audio_bytes: bytes) -> tuple[list[TranscriptSegment] | None, bool]:
+def _split_whisper_segment_by_pauses(seg: Any, txt: str) -> list[TranscriptSegment]:
+    """Split a merged Whisper segment into separate utterances at sentence-ending pauses >= 0.55s."""
+    words = getattr(seg, "words", None) or []
+    if len(words) < 2:
+        return [
+            TranscriptSegment(
+                start_ms=max(0, int(round(float(seg.start) * 1000))),
+                end_ms=max(0, int(round(float(seg.end) * 1000))),
+                speaker="SUPT-01",
+                text=txt,
+            )
+        ]
+
+    chunks: list[list[Any]] = []
+    cur: list[Any] = []
+    for idx, w in enumerate(words):
+        cur.append(w)
+        w_txt = str(getattr(w, "word", "") or "").rstrip()
+        if idx < len(words) - 1 and w_txt.endswith((".", "!", "?")):
+            gap_s = float(words[idx + 1].start) - float(w.end)
+            if gap_s >= 0.55:
+                chunks.append(cur)
+                cur = []
+    if cur:
+        chunks.append(cur)
+
+    if len(chunks) <= 1:
+        return [
+            TranscriptSegment(
+                start_ms=max(0, int(round(float(words[0].start) * 1000))),
+                end_ms=max(0, int(round(float(words[-1].end) * 1000))),
+                speaker="SUPT-01",
+                text=txt,
+            )
+        ]
+
+    out: list[TranscriptSegment] = []
+    for chunk in chunks:
+        chunk_txt = "".join(str(getattr(w, "word", "") or "") for w in chunk).strip()
+        if not chunk_txt:
+            continue
+        out.append(
+            TranscriptSegment(
+                start_ms=max(0, int(round(float(chunk[0].start) * 1000))),
+                end_ms=max(0, int(round(float(chunk[-1].end) * 1000))),
+                speaker="SUPT-01",
+                text=chunk_txt,
+            )
+        )
+    return out
+
+
+def _maybe_whisper_audio(
+    audio_bytes: bytes,
+    initial_prompt: str | None = None,
+) -> tuple[list[TranscriptSegment] | None, bool]:
     """Run local CPU faster-whisper with word-level timestamps and acoustic speaker diarization."""
     model = _get_whisper_model()
     if model is None:
         return None, False
+    prompt = (initial_prompt or "").strip() or _WHISPER_INITIAL_PROMPT
     try:
         segs_iter, _info = model.transcribe(
             io.BytesIO(audio_bytes),
             beam_size=1,
             vad_filter=True,
             word_timestamps=True,
-            initial_prompt=_WHISPER_INITIAL_PROMPT,
+            initial_prompt=prompt,
         )
         raw_segs: list[TranscriptSegment] = []
         for seg in segs_iter:
             txt = str(seg.text or "").strip()
             if not txt:
                 continue
-            words = getattr(seg, "words", None) or []
-            start_s = float(words[0].start) if words else float(seg.start)
-            end_s = float(words[-1].end) if words else float(seg.end)
-            raw_segs.append(
-                TranscriptSegment(
-                    start_ms=max(0, int(round(start_s * 1000))),
-                    end_ms=max(0, int(round(end_s * 1000))),
-                    speaker="SUPT-01",
-                    text=txt,
-                )
-            )
+            raw_segs.extend(_split_whisper_segment_by_pauses(seg, txt))
         if not raw_segs:
             return None, False
         diarized, _multi = diarize_segments(audio_bytes, raw_segs)
@@ -311,6 +357,7 @@ def _transcribe_audio_bytes(
     source_label: str,
     mime_subtype: str,
     sidecar_segments: list[TranscriptSegment] | None = None,
+    initial_prompt: str | None = None,
 ) -> AudioObservation:
     """Try Gemini hybrid (if enabled), then offline faster-whisper + diarizer, then sidecar."""
     gemini_segs, in_tok, out_tok = _maybe_gemini_audio(settings, audio_bytes, mime_subtype=mime_subtype)
@@ -324,7 +371,7 @@ def _transcribe_audio_bytes(
             mode=settings.mode,
         )
 
-    whisper_segs, diarized_ok = _maybe_whisper_audio(audio_bytes)
+    whisper_segs, diarized_ok = _maybe_whisper_audio(audio_bytes, initial_prompt=initial_prompt)
     if whisper_segs:
         models = ["faster-whisper-tiny.en"]
         if diarized_ok:
@@ -362,6 +409,7 @@ def extract_audio_observation(
     settings: Settings,
     *,
     audio_path_or_b64: str,
+    initial_prompt: str | None = None,
 ) -> AudioObservation:
     """Extract timestamped transcript segments from WAV/MP3/M4A file, sidecar JSON, or base64 audio."""
     stripped = audio_path_or_b64.strip()
@@ -401,6 +449,7 @@ def extract_audio_observation(
             source_label=candidate.name,
             mime_subtype=mime_subtype,
             sidecar_segments=sidecar_segs,
+            initial_prompt=initial_prompt,
         )
 
     if is_inline_json:
@@ -440,4 +489,5 @@ def extract_audio_observation(
         audio_bytes=decoded,
         source_label=f"uploaded_sitewalk.{mime_subtype}",
         mime_subtype=mime_subtype,
+        initial_prompt=initial_prompt,
     )

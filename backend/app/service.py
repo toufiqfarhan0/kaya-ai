@@ -138,6 +138,21 @@ class SiteLensService:
     def parse_submittal_document(self, raw_bytes: bytes, source_label: str) -> dict[str, object]:
         return parse_submittal_pdf(raw_bytes, source_label=source_label)
 
+    def _build_whisper_prompt(self, project_id: str) -> str | None:
+        """Build a compact project-scoped Whisper initial prompt from PO tags and drawing zones."""
+        if not self.store.project_exists(project_id):
+            return None
+        po_lines = self.store.get_po_lines(project_id)
+        zones = self.store.get_zones(project_id)
+        tags = list(dict.fromkeys(str(p.get("asset_tag") or "").strip() for p in po_lines if p.get("asset_tag")))
+        zids = list(dict.fromkeys(str(z.get("zone_id") or "").strip() for z in zones if z.get("zone_id")))
+        lvls = list(dict.fromkeys(str(z.get("level") or "").strip() for z in zones if z.get("level")))
+        pos = list(dict.fromkeys(str(p.get("po_id") or "").strip() for p in po_lines if p.get("po_id")))
+        unique_tokens = list(dict.fromkeys([*tags[:8], *zids[:4], *lvls[:3], *pos]))[:16]
+        if not unique_tokens:
+            return None
+        return f"Construction site walk: {', '.join(unique_tokens)}."
+
     def process_site_walk_audio(
         self,
         *,
@@ -146,9 +161,11 @@ class SiteLensService:
         speaker_role: str = "SUPT-01",
     ) -> SiteLensResponse:
         t0 = time.perf_counter()
+        initial_prompt = self._build_whisper_prompt(project_id)
         obs = extract_audio_observation(
             self.settings,
             audio_path_or_b64=audio_path_or_b64,
+            initial_prompt=initial_prompt,
         )
         elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
         return map_site_walk(

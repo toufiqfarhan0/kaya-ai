@@ -618,7 +618,11 @@ def resolve_handoff_action(
             Citation(
                 source_type="human_review",
                 doc_id=str(record["handoff_id"]),
-                ref=f"Confirmed {record['selected_entity_id']} ({replay_note})",
+                ref=(
+                    f"Flagged {record['selected_entity_id']} for PM review ({replay_note})"
+                    if record["decision"] == "REJECT_FLAG"
+                    else f"Confirmed {record['selected_entity_id']} ({replay_note})"
+                ),
             )
         ],
         recommended_actions=follow_up_actions,

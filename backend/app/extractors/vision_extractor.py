@@ -41,6 +41,9 @@ _VOLT_RE = re.compile(
 )
 _PO_RE = re.compile(r"(PO-(?:[A-Z]{2,6}-\d{1,6}|\d{3,6}))(?=\D|$)", re.I)
 _SKU_RE = re.compile(r"\b([A-Z]{2,5}-[A-Z0-9]{2,8}(?:-[A-Z0-9]{1,8})?)\b")
+_BBOX_COORDS_RE = re.compile(r"^bbox \[(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\]:")
+_SHIP_LABEL_QTY_RE = re.compile(r"\b(?:SHIPPED|SHIP|DELIVERED|QTY)\s*[:=#]?\s*(\d{1,4})\b", re.I)
+_UNIT_WORDS = frozenset({"EA", "EACH", "KIT", "IKIT", "PCS", "PC", "SET", "BOX", "UNIT", "UNITS", "LOT"})
 _ZONE_RE = re.compile(
     r"(L[234]-[A-Z0-9-]+|MER-[A-Z0-9-]+|AUR-[A-Z0-9-]+|SAH-[A-Z0-9-]+|"
     r"YARD-PAD-\d+|GATE-B-RECEIVING|WH-RACK-B\d+|BAY-[A-Z0-9-]+|"
@@ -353,6 +356,356 @@ def extract_equipment_observation(
     )
 
 
+def _parse_ocr_bboxes(bboxes: list[str], text_count: int) -> list[tuple[int, int, int, int]] | None:
+    """Extract [x1, y1, x2, y2] tuples aligned 1-to-1 with OCR text boxes."""
+    coords: list[tuple[int, int, int, int]] = []
+    for entry in bboxes:
+        m = _BBOX_COORDS_RE.match(entry)
+        if m:
+            coords.append((int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))))
+    if len(coords) != text_count or text_count == 0:
+        return None
+    return coords
+
+
+def _is_skip_slip_row(row_upper: str) -> bool:
+    """Return True for non-item packing slip rows (notes, warnings, headers, metadata)."""
+    if (
+        "NOTE:" in row_upper
+        or "RECEIVINGNOTE" in row_upper
+        or "RECEIVING NOTE" in row_upper
+        or "DONOTSIGN" in row_upper
+        or "DO NOT SIGN" in row_upper
+        or "BILL OF LADING" in row_upper
+        or "BILLOFLADING" in row_upper
+        or "PACKING SLIP" in row_upper
+        or "PACKINGSLIP" in row_upper
+        or "PROJECT:" in row_upper
+        or "CARRIER:" in row_upper
+        or "DRIVERID:" in row_upper
+        or "DRIVER ID:" in row_upper
+        or "PONUMBER:" in row_upper
+        or "PO NUMBER:" in row_upper
+    ):
+        return True
+    if "SKU" in row_upper and any(k in row_upper for k in ("DESCRIPTION", "ORD", "SHIP", "DELIVERED", "TAG", "LINE")):
+        return True
+    return False
+
+
+def _header_prefers_first_qty(texts: list[str]) -> bool:
+    """Detect QTY | UNIT_PRICE style tables where currency/price columns follow QTY."""
+    for txt in texts:
+        upper = txt.upper()
+        if ("QTY" in upper or "DELIVERED" in upper) and any(
+            k in upper for k in ("PRICE", "UNIT_PRICE", "AMOUNT", "TOTAL", "COST")
+        ):
+            return not any(k in upper for k in ("ORD", "SHIP"))
+    return False
+
+
+def _is_hyphen_bounded(txt: str, start: int, end: int) -> bool:
+    """Return True if a regex match is a sub-fragment inside a larger hyphenated token."""
+    left_hyphen = start > 0 and txt[start - 1] == "-"
+    right_hyphen = end < len(txt) and txt[end] == "-"
+    return left_hyphen or right_hyphen
+
+
+def _find_row_tokens(txt: str) -> tuple[str | None, int | None, str | None, int | None]:
+    """Return (asset_tag, tag_end, sku, sku_end) for a single OCR text chunk without double-matching."""
+    asset_tag: str | None = None
+    tag_end: int | None = None
+    masked = txt
+    for tag_m in _TAG_RE.finditer(txt):
+        if _is_hyphen_bounded(txt, tag_m.start(), tag_m.end()):
+            continue
+        cand = tag_m.group(1).upper()
+        if cand.startswith("PO-"):
+            continue
+        asset_tag = cand
+        tag_end = tag_m.end()
+        masked = f"{txt[:tag_m.start()]}{' ' * (tag_m.end() - tag_m.start())}{txt[tag_m.end():]}"
+        break
+
+    # Mask PO numbers so they are never treated as SKUs
+    for po_m in _PO_RE.finditer(masked):
+        masked = f"{masked[:po_m.start()]}{' ' * (po_m.end() - po_m.start())}{masked[po_m.end():]}"
+
+    sku: str | None = None
+    sku_end: int | None = None
+    for sku_m in _SKU_RE.finditer(masked):
+        if _is_hyphen_bounded(masked, sku_m.start(), sku_m.end()):
+            continue
+        cand_sku = sku_m.group(1).upper()
+        if not cand_sku.startswith("PO-") and not re.fullmatch(r"\d{4}-\d{2}(?:-\d{2})?", cand_sku):
+            sku = cand_sku
+            sku_end = sku_m.end()
+            break
+
+    return asset_tag, tag_end, sku, sku_end
+
+
+def _extract_pure_int_tokens(text_chunks: list[str]) -> list[int]:
+    """Collect pure integer quantity cells, skipping currency, percentages, decimals, and #refs."""
+    nums: list[int] = []
+    for chunk in text_chunks:
+        for raw_part in re.split(r"[\s|]+", chunk.strip()):
+            if not raw_part:
+                continue
+            if raw_part[0] in "#$€£" or raw_part.endswith("%") or "." in raw_part or "," in raw_part:
+                continue
+            cleaned = raw_part.strip(" |:")
+            if cleaned.isdigit() and 1 <= len(cleaned) <= 4:
+                nums.append(int(cleaned))
+    return nums
+
+
+def _group_boxes_into_rows(
+    texts: list[str], coords: list[tuple[int, int, int, int]]
+) -> list[list[tuple[str, tuple[int, int, int, int]]]]:
+    """Group OCR boxes into horizontal table rows by vertical overlap and sort left-to-right."""
+    items = sorted(
+        zip(texts, coords),
+        key=lambda item: ((item[1][1] + item[1][3]) / 2.0, item[1][0]),
+    )
+    rows: list[list[tuple[str, tuple[int, int, int, int]]]] = []
+    row_spans: list[tuple[int, int]] = []
+    for txt, box in items:
+        _, by1, _, by2 = box
+        bh = max(1, by2 - by1)
+        by_mid = (by1 + by2) / 2.0
+        placed = False
+        for r_idx, (ry1, ry2) in enumerate(row_spans):
+            rh = max(1, ry2 - ry1)
+            ry_mid = (ry1 + ry2) / 2.0
+            overlap = min(by2, ry2) - max(by1, ry1)
+            if overlap >= 0.35 * min(bh, rh) or abs(by_mid - ry_mid) <= 0.55 * max(bh, rh):
+                rows[r_idx].append((txt, box))
+                row_spans[r_idx] = (min(ry1, by1), max(ry2, by2))
+                placed = True
+                break
+        if not placed:
+            rows.append([(txt, box)])
+            row_spans.append((by1, by2))
+
+    for row in rows:
+        row.sort(key=lambda item: (item[1][0], item[1][2]))
+    return rows
+
+
+def _extract_row_line(
+    row_texts: list[str],
+    *,
+    prefer_first_qty: bool,
+) -> tuple[str | None, str | None, int | None, int | None]:
+    """Extract (sku, asset_tag, delivered_qty, last_token_box_idx) from a single row's left-to-right texts."""
+    sku: str | None = None
+    asset_tag: str | None = None
+    last_token_idx = -1
+    last_token_end = 0
+    token_boxes: list[tuple[str, str]] = []
+
+    for idx, txt in enumerate(row_texts):
+        tag_cand, tag_end, sku_cand, sku_end = _find_row_tokens(txt)
+        if tag_cand and asset_tag is None:
+            asset_tag = tag_cand
+            token_boxes.append((tag_cand, txt.upper()))
+            if (idx, tag_end or 0) > (last_token_idx, last_token_end):
+                last_token_idx, last_token_end = idx, (tag_end or 0)
+        if sku_cand and sku is None:
+            sku = sku_cand
+            token_boxes.append((sku_cand, txt.upper()))
+            if (idx, sku_end or 0) > (last_token_idx, last_token_end):
+                last_token_idx, last_token_end = idx, (sku_end or 0)
+
+    if not sku and not asset_tag:
+        return None, None, None, None
+
+    tail_chunks: list[str] = []
+    inline_tail = row_texts[last_token_idx][last_token_end:]
+    if inline_tail.strip():
+        tail_chunks.append(inline_tail)
+    tail_chunks.extend(row_texts[last_token_idx + 1 :])
+    tail_upper = " ".join(tail_chunks).upper()
+
+    # 1. Explicit SHIPPED/SHIP/DELIVERED/QTY label on the row tail
+    ship_m = _SHIP_LABEL_QTY_RE.search(tail_upper)
+    if ship_m:
+        return sku, asset_tag, int(ship_m.group(1)), last_token_idx
+
+    # 2. Trailing numeric cells on the same row (rightmost handles ORD | SHIP columns)
+    pure_nums = _extract_pure_int_tokens(tail_chunks)
+    if pure_nums:
+        qty_val = pure_nums[0] if prefer_first_qty else pure_nums[-1]
+        return sku, asset_tag, qty_val, last_token_idx
+
+    # 3. Fallback explicit pipe format "<TOKEN>|<QTY><UNIT>" when no whitespace-separated int cell matched
+    for tok, box_upper in token_boxes:
+        inline_qty = re.search(rf"{re.escape(tok)}\s*[|]\s*(\d{{1,4}})\b", box_upper)
+        if inline_qty:
+            return sku, asset_tag, int(inline_qty.group(1)), last_token_idx
+
+    return sku, asset_tag, None, last_token_idx
+
+
+def _recover_row_tail_boxes(
+    rgb_arr: np.ndarray,
+    row: list[tuple[str, tuple[int, int, int, int]]],
+    last_token_idx: int,
+) -> tuple[list[tuple[str, tuple[int, int, int, int]]], list[str]]:
+    """Re-OCR a cropped horizontal tail strip to recover thin isolated digits like '1'."""
+    img_h, img_w = rgb_arr.shape[:2]
+    anchor_x2 = 0
+    for idx, (txt, (_, _, x2, _)) in enumerate(row):
+        if idx <= last_token_idx:
+            anchor_x2 = max(anchor_x2, x2)
+            continue
+        cleaned = txt.strip(" |:")
+        if cleaned.isdigit() or cleaned.upper() in _UNIT_WORDS:
+            break
+        anchor_x2 = max(anchor_x2, x2)
+
+    x_start = anchor_x2 + 2
+    if x_start >= img_w - 20:
+        return row, []
+
+    row_y1 = min(box[1] for _, box in row)
+    row_y2 = max(box[3] for _, box in row)
+    y_pad = max(6, (row_y2 - row_y1) // 3)
+    crop_y1 = max(0, row_y1 - y_pad)
+    crop_y2 = min(img_h, row_y2 + y_pad)
+    if crop_y2 <= crop_y1:
+        return row, []
+
+    strip = rgb_arr[crop_y1:crop_y2, x_start:img_w]
+    strip_texts, strip_bboxes, _ = _run_rapidocr_array(strip)
+    strip_coords = _parse_ocr_bboxes(strip_bboxes, len(strip_texts))
+    if not strip_texts or strip_coords is None:
+        return row, []
+
+    recovered: list[tuple[str, tuple[int, int, int, int]]] = []
+    new_bbox_strs: list[str] = []
+    for s_txt, (sx1, sy1, sx2, sy2), s_bbox in zip(strip_texts, strip_coords, strip_bboxes):
+        full_box = (sx1 + x_start, sy1 + crop_y1, sx2 + x_start, sy2 + crop_y1)
+        recovered.append((s_txt, full_box))
+        conf_m = re.search(r"\(ocr=([0-9.]+)\)\s*$", s_bbox)
+        conf_suffix = f" (ocr={conf_m.group(1)})" if conf_m else ""
+        new_bbox_strs.append(f"bbox {list(full_box)}: '{s_txt}'{conf_suffix}")
+
+    kept_prefix = [item for item in row if item[1][0] < x_start]
+    merged = sorted([*kept_prefix, *recovered], key=lambda item: (item[1][0], item[1][2]))
+    return merged, new_bbox_strs
+
+
+def _parse_slip_lines_from_ocr(
+    texts: list[str],
+    bboxes: list[str],
+    *,
+    sanitized_bytes: bytes | None = None,
+    used_clahe: bool = False,
+) -> tuple[list[DeliveredSlipLine], list[str]]:
+    """Parse DeliveredSlipLine entries from OCR texts + bboxes, with horizontal row grouping."""
+    prefer_first_qty = _header_prefers_first_qty(texts)
+    coords = _parse_ocr_bboxes(bboxes, len(texts))
+    extra_bboxes: list[str] = []
+    slip_lines: list[DeliveredSlipLine] = []
+
+    if coords is not None:
+        rgb_arr: np.ndarray | None = None
+        for row in _group_boxes_into_rows(texts, coords):
+            row_texts = [t for t, _ in row]
+            row_upper = " ".join(t.upper() for t in row_texts)
+            if _is_skip_slip_row(row_upper):
+                continue
+
+            sku, asset_tag, qty_val, last_token_idx = _extract_row_line(
+                row_texts, prefer_first_qty=prefer_first_qty
+            )
+            if not sku and not asset_tag:
+                continue
+
+            assert last_token_idx is not None
+            tail_nums = _extract_pure_int_tokens(row_texts[last_token_idx + 1 :])
+            needs_tail_recovery = (
+                sanitized_bytes is not None
+                and not used_clahe
+                and (qty_val is None or (len(tail_nums) < 2 and "|" not in row_upper))
+            )
+            if needs_tail_recovery:
+                if rgb_arr is None:
+                    rgb_arr = np.array(Image.open(io.BytesIO(sanitized_bytes)).convert("RGB"))
+                updated_row, added_bboxes = _recover_row_tail_boxes(rgb_arr, row, last_token_idx)
+                if added_bboxes:
+                    extra_bboxes.extend(added_bboxes)
+                    sku, asset_tag, qty_val, _ = _extract_row_line(
+                        [t for t, _ in updated_row], prefer_first_qty=prefer_first_qty
+                    )
+
+            if qty_val is not None:
+                label = " / ".join(filter(None, (sku, asset_tag)))
+                slip_lines.append(
+                    DeliveredSlipLine(
+                        sku=sku,
+                        asset_tag=asset_tag,
+                        delivered_qty=qty_val,
+                        ocr_bbox_ref=f"OCR row '{label}' -> qty={qty_val}",
+                    )
+                )
+        return slip_lines, extra_bboxes
+
+    # Text-only fallback when bboxes are unavailable (e.g., mocked OCR outputs)
+    idx = 0
+    while idx < len(texts):
+        txt = texts[idx]
+        if _is_skip_slip_row(txt.upper()):
+            idx += 1
+            continue
+        tag0, _, sku0, _ = _find_row_tokens(txt)
+        if not tag0 and not sku0:
+            idx += 1
+            continue
+
+        row_end = idx + 1
+        seen_tag = tag0 is not None
+        seen_sku = sku0 is not None
+        limit = min(len(texts), idx + 6)
+        while row_end < limit:
+            nxt = texts[row_end]
+            if _is_skip_slip_row(nxt.upper()):
+                break
+            nxt_tag, _, nxt_sku, _ = _find_row_tokens(nxt)
+            if (nxt_tag and seen_tag) or (nxt_sku and seen_sku):
+                break
+            # Stop before a standalone line index that precedes the next item's SKU/TAG
+            nxt_cleaned = nxt.strip(" |:")
+            if nxt_cleaned.isdigit() and row_end + 1 < len(texts):
+                after_tag, _, after_sku, _ = _find_row_tokens(texts[row_end + 1])
+                if after_tag or after_sku:
+                    break
+            if nxt_tag:
+                seen_tag = True
+            if nxt_sku:
+                seen_sku = True
+            row_end += 1
+
+        sku, asset_tag, qty_val, _ = _extract_row_line(
+            texts[idx:row_end], prefer_first_qty=prefer_first_qty
+        )
+        if qty_val is not None:
+            label = " / ".join(filter(None, (sku, asset_tag)))
+            slip_lines.append(
+                DeliveredSlipLine(
+                    sku=sku,
+                    asset_tag=asset_tag,
+                    delivered_qty=qty_val,
+                    ocr_bbox_ref=f"OCR row '{label}' -> qty={qty_val}",
+                )
+            )
+        idx = row_end
+
+    return slip_lines, extra_bboxes
+
+
 def extract_delivery_observation(
     settings: Settings,
     *,
@@ -417,33 +770,15 @@ def extract_delivery_observation(
             )
 
     if not slip_lines:
-        for idx, txt in enumerate(texts):
-            upper_txt = txt.upper()
-            if "NOTE:" in upper_txt or "DONOTSIGN" in upper_txt or "DO NOT SIGN" in upper_txt:
-                continue
-            tag_m = _TAG_RE.search(txt)
-            sku_m = None if tag_m else _SKU_RE.search(txt)
-            token = tag_m.group(1).upper() if tag_m else (sku_m.group(1).upper() if sku_m else None)
-            if not token or token.startswith("PO-"):
-                continue
-            # Check inline "<TOKEN>|<QTY>" first, then adjacent cell tokens stripped only of separators (never I/l)
-            inline_qty = re.search(rf"{re.escape(token)}\s*[|]\s*(\d{{1,4}})", upper_txt)
-            qty_val: int | None = int(inline_qty.group(1)) if inline_qty else None
-            if qty_val is None:
-                for probe in texts[idx + 1 : idx + 3]:
-                    cleaned = probe.strip(" |:")
-                    if cleaned.isdigit():
-                        qty_val = int(cleaned)
-                        break
-            if qty_val is not None:
-                slip_lines.append(
-                    DeliveredSlipLine(
-                        sku=token if sku_m else None,
-                        asset_tag=token if tag_m else None,
-                        delivered_qty=qty_val,
-                        ocr_bbox_ref=f"OCR row '{token}' -> qty={qty_val}",
-                    )
-                )
+        slip_lines, extra_bboxes = _parse_slip_lines_from_ocr(
+            texts,
+            bboxes,
+            sanitized_bytes=sanitized.sanitized_bytes,
+            used_clahe=used_clahe,
+        )
+        for extra in extra_bboxes:
+            if extra not in bboxes:
+                bboxes.append(extra)
 
     ocr_quality = (mean_conf if texts else 0.85) if slip_lines else 0.40
     return DeliveryObservation(
