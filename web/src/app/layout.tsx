@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono } from "next/font/google";
+import { Geist_Mono, Inter, Space_Grotesk } from "next/font/google";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
 
@@ -7,6 +7,20 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
   weight: ["400", "500"],
   variable: "--font-geist-mono",
+  display: "swap",
+});
+
+const interDeck = Inter({
+  subsets: ["latin"],
+  weight: ["500", "700", "800", "900"],
+  variable: "--font-inter-deck",
+  display: "swap",
+});
+
+const spaceGroteskDeck = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-space-deck",
   display: "swap",
 });
 
@@ -34,7 +48,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={geistMono.variable}>
+    <html
+      lang="en"
+      className={`${geistMono.variable} ${interDeck.variable} ${spaceGroteskDeck.variable}`}
+    >
       <head>
         <link
           href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600&display=swap"
