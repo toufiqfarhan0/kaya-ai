@@ -8,7 +8,8 @@
   <img src="https://img.shields.io/badge/Kaya%20Grand%20Challenge-Track%2002%20Contextual%20Intelligence-F06A3D?style=for-the-badge&labelColor=141413" alt="Kaya AI Grand Challenge Track 02">
   <img src="https://img.shields.io/badge/Amber%20MCP-7%20Tools-141413?style=for-the-badge&labelColor=57534E" alt="7 Amber MCP Tools">
   <img src="https://img.shields.io/badge/Local%20OCR-%240.00%20%2F%20run-2E7D32?style=for-the-badge&labelColor=141413" alt="Local OCR $0.00/run">
-  <img src="https://img.shields.io/badge/100x%20verify-7%2F7%20invariants%20hold-1D4ED8?style=for-the-badge&labelColor=141413" alt="7 of 7 verified invariants holding">
+  <a href="#judge-the-gate-in-90-seconds"><img src="https://img.shields.io/badge/100x%20verify-7%2F7%20invariants%20hold-1D4ED8?style=for-the-badge&labelColor=141413" alt="7 of 7 verified invariants holding"></a>
+  <a href="#optional-docker-render-and-vercel"><img src="https://img.shields.io/badge/docker%20compose-up-2496ED?style=for-the-badge&logo=docker&logoColor=white&labelColor=141413" alt="docker compose up"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-FAF9F5?style=for-the-badge&labelColor=141413" alt="MIT license"></a>
 </p>
 
@@ -16,6 +17,7 @@
   <b><a href="#four-checks-one-truth">▶ Four live checks</a></b>
   &nbsp;·&nbsp; <a href="#what-it-does">What it does</a>
   &nbsp;·&nbsp; <a href="#by-the-numbers">By the numbers</a>
+  &nbsp;·&nbsp; <a href="#judge-the-gate-in-90-seconds">Judge in 90s</a>
   &nbsp;·&nbsp; <a href="#how-it-works">How it works</a>
   &nbsp;·&nbsp; <a href="#quick-start">Run it</a>
   &nbsp;·&nbsp; <a href="#repository-layout">Repo map</a>
@@ -53,6 +55,7 @@ Local Workbench: [`/workbench`](http://127.0.0.1:3000/workbench) · Docs & MCP: 
   - [Honesty: limitations](#honesty-limitations)
 - [How it works](#how-it-works)
   - [One inspection turn, measured](#one-inspection-turn-measured)
+  - [Context engine: how SiteLens grounds a capture](#context-engine-how-sitelens-grounds-a-capture)
   - [What the field operator does](#what-the-field-operator-does)
   - [Verification lifecycle](#verification-lifecycle)
   - [Why one shared SQLite truth engine](#why-one-shared-sqlite-truth-engine)
@@ -60,6 +63,7 @@ Local Workbench: [`/workbench`](http://127.0.0.1:3000/workbench) · Docs & MCP: 
   - [What happens when SiteLens cannot match](#what-happens-when-sitelens-cannot-match)
   - [Core rules & guardrails](#core-rules--guardrails)
 - [Engine and MCP internals](#engine-and-mcp-internals)
+  - [Source & invariant map](#source--invariant-map)
 - [Workbench UI](#workbench-ui)
 - [HTTP API](#http-api)
 - [Seeded projects, storage, and data](#seeded-projects-storage-and-data)
@@ -135,13 +139,17 @@ How SiteLens solves all four daily site questions:
 | :---: | :---: |
 | ![SiteLens Landing Hero](assets/sitelens-landing-desktop.png) | ![SiteLens 390px Mobile Workbench](assets/sitelens-mobile.png) |
 
+| Locate & Spatial Overlay (`SWB-M1`) | North Generator Yard Pad (`YARD-01` · `GEN-01`) |
+| :---: | :---: |
+| ![Locate material with rack pin and zone context](assets/sitelens-locate.png) | ![North Generator Yard Pad 01](web/public/images/generator-yard-warm.jpg) |
+
 | Level 4 Penthouse (`M-401 Grid C4` · `CH-4B`) | Gate B Receiving Courtyard (`PO-4422`) |
 | :---: | :---: |
 | ![Level 4 North Penthouse Mechanical Bay](web/public/images/chiller-bay-warm.jpg) | ![Gate B Receiving Bay](web/public/images/gate-receiving-daylight.jpg) |
 
-| Level 2 Electrical Room (`E-201` · `LP-2A`/`2B`) | North Generator Yard Pad (`YARD-01` · `GEN-01`) |
+| Level 2 Electrical Room (`E-201` · `LP-2A`/`2B`) | Architecture Summary (4 Workflows) |
 | :---: | :---: |
-| ![Level 2 Electrical Panel Room](web/public/images/electrical-panel-room-warm.jpg) | ![North Generator Yard Pad 01](web/public/images/generator-yard-warm.jpg) |
+| ![Level 2 Electrical Panel Room](web/public/images/electrical-panel-room-warm.jpg) | ![SiteLens workflows banner](assets/sitelens-workflows.png) |
 
 </details>
 
@@ -293,7 +301,16 @@ SiteLens treats trustworthiness as a testable invariant, not a marketing claim. 
 </tr>
 </table>
 
-### Built to earn trust on site (in 90 seconds)
+### Judge the gate in 90 seconds
+
+Four numbers, all reproducible directly from this repository without any API key:
+
+| | |
+| --- | --- |
+| **`7 / 7`** | domain invariants verified in [`verify/ledger.tsv`](verify/ledger.tsv) and killed under planted mutations in [`verify/mutation/`](verify/mutation/) |
+| **`7 + 5`** | live Horizon checks (`7/7`) + unseen rotated/glare/confusable stress tests (`5/5`, `0.0%` false positives) via `python -m app.db.benchmark --stress` |
+| **`< 0.78`** | hard confidence & tie escalation threshold — glare (`0.0500`), unknown tags (`0.2469`), and tied panels (`0.6800`) pause cleanly for human sign-off |
+| **`62 + 17 + E2E`** | backend `pytest` specs + frontend `vitest` specs + Playwright headless Chrome desktop (`1440×900`), mobile (`390×844`), and custom BYOD upload sweeps |
 
 Seven invariants verified in [`verify/ledger.tsv`](verify/ledger.tsv):
 
@@ -412,6 +429,24 @@ sequenceDiagram
 - **Privacy & PII safety:** [`sanitizer.py`](backend/app/privacy/sanitizer.py) runs local ONNX **YuNet** + Haar frontal/profile face cascades, re-encodes stripped PNGs, and pairs `spaCy` NER (`en_core_web_sm`) with regex rules to scrub names, emails, and phones while preserving synthetic role tokens (`ELEC-LEAD-02`, `RIG-LEAD-01`, `SUPT-01`).
 - **No-guess escalation & atomic lock:** [`confidence.py`](backend/app/engine/confidence.py) + [`store.py`](backend/app/db/store.py) lock below `0.78`, on candidate ties, or low-OCR unexpected delivery items, and enforce `BEGIN IMMEDIATE` + `UNIQUE idempotency_key` for safe retries.
 
+### Context engine: how SiteLens grounds a capture
+
+Our own local engine — never a free-form hallucinated prompt: every capture passes through a local privacy firewall, deterministic/offline signal extraction, and four SQLite truth lanes fused strictly inside the active `project_id`:
+
+```mermaid
+flowchart LR
+  cap["field capture<br/>photo · pdf · wav · query"] --> p["Privacy Firewall<br/>YuNet+Haar · EXIF · spaCy NER"]
+  p --> v["Vision & PDF<br/>QR · RapidOCR · CLAHE · docling-parse"]
+  p --> a["Speech & Diarizer<br/>faster-whisper · spectral speakers"]
+  v & a --> e1["purchase orders<br/>model · serial · open qty"]
+  v & a --> e2["drawings & BIM<br/>CAD pins · IFC4 storeys"]
+  v & a --> e3["submittals & schedule<br/>voltage/spec · float_days"]
+  v & a --> e4["warehouse & zone context<br/>staged racks · nearby gear"]
+  e1 & e2 & e3 & e4 --> g{"confidence ≥ 0.78<br/>& unique match?"}
+  g -->|"Yes"| ok["Cited Verdict + 3D/CAD + SHA-256"]
+  g -->|"No / Tie / Unknown"| ho["Human Handoff Lock (Confirm / Reject)"]
+```
+
 ### What the field operator does
 
 On [`/workbench`](http://127.0.0.1:3000/workbench), operators choose a jobsite from the top project switcher (or click **+ Import project** to add their own) and pick one of four workflows:
@@ -478,6 +513,26 @@ Both HTTP handlers ([`backend/app/main.py`](backend/app/main.py)) and Amber's MC
 ```
 
 </details>
+
+### Source & invariant map
+
+Every guarantee in SiteLens maps directly to its audited source module and line range:
+
+| Surface / Invariant | What it enforces | Exact source |
+| --- | --- | --- |
+| **Equipment & spatial matcher** | Nameplate verification, voltage/spec checks, and room/floor mismatch holds | [`spatial_checker.py` L78–L127](backend/app/engine/spatial_checker.py#L78-L127) |
+| **OCR, QR, CLAHE & rotation recovery** | OpenCV QR decoding, `90°/270°` rotation, CLAHE contrast recovery, optional Gemini (`15s` deadline) | [`vision_extractor.py` L138–L356](backend/app/extractors/vision_extractor.py#L138-L356) |
+| **PDF submittal & gate slip parser** | `IBM docling-parse` line-cell extraction + `pypdfium2`/`RapidOCR` scanned PDF fallback | [`pdf_extractor.py` L59–L210](backend/app/extractors/pdf_extractor.py#L59-L210) |
+| **Offline Whisper + speaker diarizer** | CPU `faster-whisper-tiny.en` (`int8`) + spectral clustering (`SUPT-01`, `ELEC-LEAD-02`) | [`audio_extractor.py` L121–L361](backend/app/extractors/audio_extractor.py#L121-L361) |
+| **Delivery quantity reconciliation** | Remaining-open balance math (`ordered - prev_received`) & shortage/overage variance flags | [`delivery_reconciler.py` L59–L80](backend/app/engine/delivery_reconciler.py#L59-L80) |
+| **Site-walk schedule & decision mapper** | `[mm:ss]` delay deltas, decision flags, and tied candidate handoff triggers | [`sitewalk_mapper.py` L153](backend/app/engine/sitewalk_mapper.py#L153) |
+| **Warehouse locator & CAD enrichment** | Rack lookup, pending-delivery PO fallback, and CAD coordinates even on ambiguous zone hits | [`warehouse_locator.py` L24–L69](backend/app/engine/warehouse_locator.py#L24-L69) |
+| **Zone context & sibling zones** | Staged items nearby, incoming POs, critical path float, and sibling zones on sheet | [`zone_context.py` L10](backend/app/engine/zone_context.py#L10) |
+| **Zero-hallucination gate & hash** | Clamps scores, enforces `0.78` hold threshold, and signs `sha256:` `evidence_hash` | [`confidence.py` L12–L26](backend/app/engine/confidence.py#L12-L26) |
+| **Local privacy firewall** | ONNX `YuNet` + Haar face blur, lossless EXIF strip, and `spaCy` NER role scrubbing | [`sanitizer.py` L129–L272](backend/app/privacy/sanitizer.py#L129-L272) |
+| **Atomic idempotent lock** | SQLite `BEGIN IMMEDIATE` + `UNIQUE idempotency_key` duplicate-click guard | [`store.py` L456](backend/app/db/store.py#L456) |
+| **Dynamic `IFC4` 3D BIM twin** | Generates project `IFC4` STEP geometry via `IfcOpenShell` & inspects uploaded `.ifc` files | [`bim_ifc.py` L96–L202](backend/app/engine/bim_ifc.py#L96-L202) |
+| **REST & 7-tool Amber MCP** | Shared `SiteLensService` routes (`:8000`) + Amber MCP tools (`:8001` / `stdio`) | [`main.py` L180–L438](backend/app/main.py#L180-L438) · [`mcp_server.py` L74–L180](backend/app/mcp_server.py#L74-L180) |
 
 ## Workbench UI
 
@@ -549,6 +604,20 @@ See [`.env.example`](.env.example) and [`backend/app/config.py`](backend/app/con
 | `SITELENS_API_KEY` | *(unset)* | Optional Bearer auth key protecting `/api/v1/*` |
 | `SITELENS_RATE_LIMIT_RPM` | `360` | Sliding-window RPM limit (`0` disables; excludes static SVGs/fixtures; returns `Retry-After` on `429`) |
 | `NEXT_PUBLIC_API_URL` | `http://127.0.0.1:8000` | FastAPI base URL for Next.js frontend |
+
+<details>
+<summary><b>What GEMINI_API_KEY unlocks (and why default offline mode stays at $0.00)</b></summary>
+<br>
+
+SiteLens works **100% offline with `GEMINI_API_KEY=` blank** (or `SITELENS_MODE=local`). Leaving it empty triggers zero external API calls:
+
+| Mode / Variable | What runs locally at `$0.00` | What `GEMINI_API_KEY` unlocks (`SITELENS_MODE=hybrid`) |
+| --- | --- | --- |
+| **Equipment & Gate Slips** | OpenCV QR + `RapidOCR` + CLAHE + `90°/270°` rotation + `IBM docling-parse` PDFs | Multimodal VLM JSON assist on tilted, glossy, or handwritten nameplates/slips (`15s` timeout, fails open to RapidOCR) |
+| **Site-Walk Audio** | Local CPU `faster-whisper-tiny.en` + spectral diarizer + `.segments.json` / pasted notes | Cloud audio transcription + role-ID diarization for noisy mechanical rooms or 512 MB deployments |
+| **Never touches Gemini** | **Locate**, **PO/Spec/Schedule/CAD/IFC4 matching**, **YuNet/Haar face blur**, **spaCy NER PII redaction**, **SHA-256 receipts** — always deterministic and local | *(none)* |
+
+</details>
 
 ## Example runs and benchmarks
 
