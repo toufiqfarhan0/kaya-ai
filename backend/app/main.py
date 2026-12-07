@@ -119,7 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         )
                     )
             rpm = service.settings.rate_limit_rpm
-            if rpm > 0 and not is_health:
+            if rpm > 0 and not is_health and not is_public_asset:
                 client_ip = request.client.host if request.client else "unknown"
                 now = time.monotonic()
                 cutoff = now - 60.0
@@ -224,6 +224,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _require_project(project_id)
         return service.get_zone_context(project_id, zone_id)
 
+    @app.get("/api/v1/project/{project_id}/bim.ifc")
+    def get_project_bim_ifc(project_id: str) -> Response:
+        _require_project(project_id)
+        ifc_bytes = service.generate_project_bim_ifc(project_id)
+        safe_id = Path(project_id).name
+        return Response(
+            content=ifc_bytes,
+            media_type="application/x-step",
+            headers={
+                "Content-Disposition": f'inline; filename="{safe_id}.ifc"',
+                "Cache-Control": "no-cache, must-revalidate",
+            },
+        )
+
+    @app.post("/api/v1/bim/inspect")
+    async def inspect_bim_ifc(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
+        raw = await _read_bounded_upload(file, 50 * 1024 * 1024, "IFC model")
+        safe_name = Path(file.filename or "uploaded.ifc").name or "uploaded.ifc"
+        try:
+            return await run_in_threadpool(service.inspect_uploaded_bim, raw, safe_name)
+        except ValueError as exc:
+            raise _value_error_http(exc) from exc
+
+    @app.post("/api/v1/submittals/parse")
+    async def parse_submittal_endpoint(file: Annotated[UploadFile, File()]) -> dict[str, Any]:
+        raw = await _read_bounded_upload(file, 25 * 1024 * 1024, "Submittal PDF")
+        safe_name = Path(file.filename or "submittal.pdf").name or "submittal.pdf"
+        try:
+            return await run_in_threadpool(service.parse_submittal_document, raw, safe_name)
+        except ValueError as exc:
+            raise _value_error_http(exc) from exc
+
     @app.get("/api/v1/floorplans/{filename}")
     def get_floorplan(filename: str) -> FileResponse:
         safe_name = Path(filename).name
@@ -321,9 +353,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         driver_id: Annotated[str, Form(max_length=120)] = "DRIVER-ANON",
     ) -> SiteLensResponse:
         await run_in_threadpool(_require_project, project_id)
-        raw = await _read_bounded_upload(file, MAX_IMAGE_BYTES, "Image")
-        mime = _detect_image_mime(raw, file.content_type)
-        b64 = f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
+        is_pdf = (file.filename or "").lower().endswith(".pdf") or file.content_type == "application/pdf"
+        raw = await _read_bounded_upload(
+            file,
+            25 * 1024 * 1024 if is_pdf else MAX_IMAGE_BYTES,
+            "Packing slip PDF" if is_pdf else "Image",
+        )
+        if raw.lstrip().startswith(b"%PDF-"):
+            b64 = f"data:application/pdf;base64,{base64.b64encode(raw).decode('ascii')}"
+        else:
+            mime = _detect_image_mime(raw, file.content_type)
+            b64 = f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
         try:
             return await run_in_threadpool(
                 service.reconcile_gate_delivery,
@@ -358,10 +398,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await run_in_threadpool(_require_project, project_id)
         raw = await _read_bounded_upload(file, MAX_AUDIO_BYTES, "Audio")
         try:
-            _validate_wav_bytes(raw)
+            audio_fmt = _validate_wav_bytes(raw)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        b64 = f"data:audio/wav;base64,{base64.b64encode(raw).decode('ascii')}"
+        mime_type = {"wav": "audio/wav", "mp3": "audio/mpeg", "mp4": "audio/mp4"}.get(audio_fmt, "audio/wav")
+        b64 = f"data:{mime_type};base64,{base64.b64encode(raw).decode('ascii')}"
         try:
             return await run_in_threadpool(
                 service.process_site_walk_audio,

@@ -6,9 +6,10 @@ import time
 import uuid
 from pathlib import Path
 
-from app.config import Settings
+from app.config import MAX_IMAGE_BYTES, Settings, resolve_safe_fixture_path
 from app.db.seed import SEEDED_PROJECT_IDS, seed_database
 from app.db.store import SiteLensStore
+from app.engine.bim_ifc import generate_project_ifc, parse_ifc_model_metadata
 from app.engine.confidence import compute_evidence_hash
 from app.engine.delivery_reconciler import reconcile_delivery
 from app.engine.sitewalk_mapper import map_site_walk
@@ -19,9 +20,11 @@ from app.engine.warehouse_locator import (
 )
 from app.engine.zone_context import build_zone_context
 from app.extractors.audio_extractor import extract_audio_observation
+from app.extractors.pdf_extractor import extract_pdf_delivery_observation, parse_submittal_pdf
 from app.extractors.vision_extractor import (
     extract_delivery_observation,
     extract_equipment_observation,
+    load_input_bytes,
 )
 from app.models.schemas import (
     Citation,
@@ -80,12 +83,44 @@ class SiteLensService:
         driver_id: str = "DRIVER-ANON",
     ) -> SiteLensResponse:
         t0 = time.perf_counter()
-        obs = extract_delivery_observation(
-            self.settings,
-            slip_image_path_or_b64=slip_image_path_or_b64,
-            po_number_hint=po_number_hint,
-            driver_id=driver_id,
-        )
+        stripped = slip_image_path_or_b64.strip()
+        is_pdf_uri = stripped.lower().startswith("data:application/pdf") or stripped.lower().endswith(".pdf")
+        if is_pdf_uri:
+            raw_bytes, src_label = load_input_bytes(
+                stripped,
+                max_bytes=25 * 1024 * 1024,
+                fixtures_root=self.settings.data_dir / "fixtures",
+            )
+            obs = extract_pdf_delivery_observation(
+                self.settings,
+                pdf_bytes=raw_bytes,
+                source_label=src_label if src_label.lower().endswith(".pdf") else "packing_slip.pdf",
+                po_number_hint=po_number_hint,
+                driver_id=driver_id,
+            )
+        else:
+            raw_bytes_probe: bytes | None = None
+            if not stripped.startswith("data:image/"):
+                cand = resolve_safe_fixture_path(stripped, self.settings.data_dir / "fixtures")
+                if cand is not None and cand.suffix.lower() == ".pdf":
+                    raw_bytes_probe = cand.read_bytes()
+            if raw_bytes_probe is not None and raw_bytes_probe.lstrip().startswith(b"%PDF-"):
+                obs = extract_pdf_delivery_observation(
+                    self.settings,
+                    pdf_bytes=raw_bytes_probe,
+                    source_label=Path(stripped).name,
+                    po_number_hint=po_number_hint,
+                    driver_id=driver_id,
+                )
+            else:
+                if len(stripped) > 0 and stripped.startswith("data:image/"):
+                    _ = MAX_IMAGE_BYTES
+                obs = extract_delivery_observation(
+                    self.settings,
+                    slip_image_path_or_b64=slip_image_path_or_b64,
+                    po_number_hint=po_number_hint,
+                    driver_id=driver_id,
+                )
         elapsed_ms = max(1, int((time.perf_counter() - t0) * 1000))
         return reconcile_delivery(
             self.store,
@@ -93,6 +128,15 @@ class SiteLensService:
             observation=obs,
             latency_ms=elapsed_ms,
         )
+
+    def generate_project_bim_ifc(self, project_id: str) -> bytes:
+        return generate_project_ifc(self.store, project_id)
+
+    def inspect_uploaded_bim(self, raw_bytes: bytes, filename: str) -> dict[str, object]:
+        return parse_ifc_model_metadata(raw_bytes, filename=filename)
+
+    def parse_submittal_document(self, raw_bytes: bytes, source_label: str) -> dict[str, object]:
+        return parse_submittal_pdf(raw_bytes, source_label=source_label)
 
     def process_site_walk_audio(
         self,

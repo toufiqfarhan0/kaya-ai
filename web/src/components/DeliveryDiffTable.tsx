@@ -31,7 +31,9 @@ export function DeliveryDiffTable({ result }: Props) {
   }
 
   const poId = String(result.matched_entities[0]?.po_id ?? "");
-  const shortRows = result.matched_entities.filter((r) => Number(r.variance ?? 0) < 0);
+  const hasVarianceRows = result.matched_entities.some(
+    (r) => Number(r.variance ?? 0) !== 0 || String(r.status ?? "") === "UNEXPECTED"
+  );
 
   async function handleCopyOsdNotice() {
     const lines = result.matched_entities
@@ -71,7 +73,7 @@ export function DeliveryDiffTable({ result }: Props) {
           <span
             aria-hidden="true"
             className={`w-8 h-8 rounded-inner flex items-center justify-center shrink-0 ${
-              shortRows.length > 0
+              hasVarianceRows
                 ? "bg-sl-hold-tint text-sl-hold"
                 : "bg-sl-recessed text-sl-ink"
             }`}
@@ -91,7 +93,7 @@ export function DeliveryDiffTable({ result }: Props) {
               {poId}
             </span>
           )}
-          {shortRows.length > 0 && (
+          {hasVarianceRows && (
             <button
               type="button"
               onClick={() => void handleCopyOsdNotice()}

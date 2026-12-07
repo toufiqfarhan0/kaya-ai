@@ -31,19 +31,18 @@ export function SiteWalkLedger({ result, resolvingKey, busy = false, onResolveHa
             <CheckCircle2 className="w-4 h-4 text-sl-brand shrink-0 mt-0.5" strokeWidth={1.75} aria-hidden="true" />
             <div className="space-y-1 min-w-0">
               <div className="text-sm font-medium text-sl-ink">
-                Audited Handoff Receipt{" "}
+                Saved Decision Receipt{" "}
                 <span className="text-xs font-normal text-sl-secondary tabular-figures">
                   ({String(result.matched_entities[0]?.handoff_id ?? "")})
                 </span>
               </div>
               <div className="text-sl-secondary tabular-figures">
-                Decision: {String(result.matched_entities[0]?.decision ?? "")} / Entity:{" "}
-                {String(result.matched_entities[0]?.selected_entity_id ?? "")}
+                Selected: {String(result.matched_entities[0]?.selected_entity_id ?? "")}
               </div>
             </div>
           </div>
           <span className="px-2.5 py-1 rounded-stock border border-sl-hairline-strong bg-sl-surface text-sl-ink text-xs font-medium tabular-figures shrink-0">
-            {result.matched_entities[0]?.created_new ? "New resolution" : "Idempotent replay"}
+            {result.matched_entities[0]?.created_new ? "Saved now" : "Already saved (no duplicate)"}
           </span>
         </div>
       )}

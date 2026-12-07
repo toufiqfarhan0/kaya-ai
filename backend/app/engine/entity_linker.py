@@ -33,6 +33,10 @@ def _damerau_levenshtein(a: str, b: str) -> int:
     return d[la][lb]
 
 
+_OCR_CONFUSABLE_TRANS = str.maketrans({"O": "0", "Q": "0", "I": "1", "L": "1", "S": "5", "B": "8"})
+_OCR_CONFUSABLE_PENALTY = 0.04
+
+
 @dataclass(frozen=True)
 class LinkCandidate:
     """A matched PO line candidate backed strictly by a SQLite row."""
@@ -40,12 +44,25 @@ class LinkCandidate:
     po_line: dict[str, Any]
     score: float
     match_reason: str
+    confusable_detail: str | None = None
 
 
 def _norm(value: str | None) -> str:
     if not value:
         return ""
     return "".join(ch for ch in value.upper().strip() if ch.isalnum() or ch == "-")
+
+
+def _ocr_canon(value: str | None) -> str:
+    """Canonicalize common stamped-plate OCR confusables (0/O, 1/I/L, 5/S, 8/B)."""
+    return _norm(value).translate(_OCR_CONFUSABLE_TRANS)
+
+
+def serials_ocr_equivalent(observed: str | None, expected: str | None) -> bool:
+    """True when serials match after OCR-confusable canonicalization (min 5 chars)."""
+    canon_obs = _ocr_canon(observed)
+    canon_exp = _ocr_canon(expected)
+    return len(canon_obs) >= 5 and len(canon_exp) >= 5 and canon_obs == canon_exp
 
 
 def link_equipment_candidates(
@@ -66,7 +83,12 @@ def link_equipment_candidates(
     n_model = _norm(model)
     n_sku = _norm(sku)
 
+    c_serial = _ocr_canon(serial)
+    c_tag = _ocr_canon(asset_tag)
+    c_sku = _ocr_canon(sku)
+
     exact_matches: list[LinkCandidate] = []
+    confusable_matches: list[LinkCandidate] = []
     strong_fuzzy: list[LinkCandidate] = []
     fuzzy_matches: list[LinkCandidate] = []
 
@@ -89,6 +111,31 @@ def link_equipment_candidates(
         if n_sku and r_sku and n_sku == r_sku:
             score = 0.92 * ocr_quality
             exact_matches.append(LinkCandidate(row, round(score, 4), "EXACT_SKU"))
+            continue
+
+        rc_serial = _ocr_canon(r_serial)
+        rc_tag = _ocr_canon(r_tag)
+        rc_sku = _ocr_canon(r_sku)
+
+        if len(c_serial) >= 5 and rc_serial != "SN-TBD" and c_serial == rc_serial:
+            score = max(0.0, (0.98 * ocr_quality) - _OCR_CONFUSABLE_PENALTY)
+            confusable_matches.append(
+                LinkCandidate(row, round(score, 4), "OCR_CONFUSABLE_SERIAL", f"{n_serial} -> {r_serial}")
+            )
+            continue
+
+        if len(c_tag) >= 4 and rc_tag and c_tag == rc_tag:
+            score = max(0.0, (0.95 * ocr_quality) - _OCR_CONFUSABLE_PENALTY)
+            confusable_matches.append(
+                LinkCandidate(row, round(score, 4), "OCR_CONFUSABLE_TAG", f"{n_tag} -> {r_tag}")
+            )
+            continue
+
+        if len(c_sku) >= 6 and rc_sku and c_sku == rc_sku:
+            score = max(0.0, (0.92 * ocr_quality) - _OCR_CONFUSABLE_PENALTY)
+            confusable_matches.append(
+                LinkCandidate(row, round(score, 4), "OCR_CONFUSABLE_SKU", f"{n_sku} -> {r_sku}")
+            )
             continue
 
         # Edit-distance 1 on serial allowed ONLY when model or tag also points to this item
@@ -114,6 +161,13 @@ def link_equipment_candidates(
             return serial_hits
         exact_matches.sort(key=lambda c: c.score, reverse=True)
         return exact_matches
+
+    if confusable_matches:
+        conf_serial_hits = [c for c in confusable_matches if c.match_reason == "OCR_CONFUSABLE_SERIAL"]
+        if len(conf_serial_hits) == 1:
+            return conf_serial_hits
+        confusable_matches.sort(key=lambda c: c.score, reverse=True)
+        return confusable_matches
 
     if strong_fuzzy:
         strong_fuzzy.sort(key=lambda c: c.score, reverse=True)

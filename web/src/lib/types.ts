@@ -202,3 +202,29 @@ export interface ProjectOverview {
   open_handoffs: Record<string, unknown>[];
   audit_ledger: Record<string, unknown>[];
 }
+
+export interface SubmittalParseResult {
+  source_label: string;
+  submittal_id: string;
+  title: string;
+  csi_division: string;
+  status: string;
+  page_count: number;
+  model?: string | null;
+  asset_tags: string[];
+  key_specs: Record<string, unknown>;
+  models_used: string[];
+  pii_redacted: boolean;
+  line_preview: string[];
+}
+
+export interface BimInspectResult {
+  filename: string;
+  schema: string;
+  building: string;
+  storeys: Array<{ name: string; elevation_m: number }>;
+  space_count: number;
+  spaces: Array<{ global_id: string; name: string }>;
+  equipment_count: number;
+  equipment: Array<{ global_id: string; ifc_class: string; name: string }>;
+}

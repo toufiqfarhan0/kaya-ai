@@ -172,3 +172,33 @@ def test_short_data_uri_and_inline_json_with_slashes_work(
     )
     assert len(audio_obs.segments) == 1
     assert "CH-4B" in audio_obs.segments[0].text
+
+
+def test_locate_material_ambiguous_zone_includes_cad_coords(
+    sitelens_service: SiteLensService, response_schema: dict[str, object]
+) -> None:
+    resp = sitelens_service.locate_material(
+        project_id="PROJ-HORIZON-DC1",
+        query="YARD-PAD-01",
+    )
+    jsonschema.validate(instance=resp.model_dump(), schema=response_schema)
+    assert resp.verdict == "AMBIGUOUS_HANDOFF"
+    assert len(resp.matched_entities) >= 2
+    first = resp.matched_entities[0]
+    assert first["storage_coords"]["sheet"] == "YARD-01"
+    assert str(first["storage_coords"]["svg_file"]).endswith("YARD-01.svg")
+    assert first["target_coords"]["sheet"] == "M-401"
+
+
+def test_custom_project_ocr_zone_and_hyphenated_serial(
+    sitelens_service: SiteLensService,
+) -> None:
+    from app.extractors.vision_extractor import _SERIAL_RE, _ZONE_RE
+
+    sample_ocr = "ASSET: CH-901\nSERIAL: SN-ZN901-88\nZONE: ZEN-MECH-L1\n480V"
+    s_m = _SERIAL_RE.search(sample_ocr)
+    z_m = _ZONE_RE.search(sample_ocr)
+    assert s_m is not None and s_m.group(1) == "SN-ZN901-88"
+    assert z_m is not None and (z_m.group(1) or z_m.group(2)) == "ZEN-MECH-L1"
+
+

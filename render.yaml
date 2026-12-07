@@ -8,6 +8,8 @@ services:
     envVars:
       - key: SITELENS_MODE
         value: local
+      - key: SITELENS_DISABLE_WHISPER
+        value: "1"
       - key: GEMINI_VISION_MODEL
         value: gemini-3.5-flash-lite
       - key: GEMINI_AUDIO_MODEL

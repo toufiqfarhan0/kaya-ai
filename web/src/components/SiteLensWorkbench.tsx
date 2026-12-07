@@ -11,6 +11,7 @@ import {
   ClipboardCopy,
   Copy,
   Database,
+  FileDown,
   FileText,
   HelpCircle,
   Loader2,
@@ -25,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { HintTooltip } from "@/components/ui/tooltip";
 import {
   buildCrewBriefText,
+  buildHoldReportMarkdown,
   formatActionHeadline,
   formatCrewGuidance,
   formatSourceLabel,
@@ -32,9 +34,9 @@ import {
 } from "@/lib/formatters";
 import { DeliveryDiffTable } from "@/components/DeliveryDiffTable";
 import { ActiveTab, FieldCapture } from "@/components/FieldCapture";
-import { FloorplanOverlay } from "@/components/FloorplanOverlay";
 import { McpInspectorDrawer } from "@/components/McpInspectorDrawer";
 import { ProjectRegistryDialog, RegistryTab } from "@/components/ProjectRegistryDialog";
+import { SiteSpatialStage } from "@/components/SiteSpatialStage";
 import { SiteWalkLedger } from "@/components/SiteWalkLedger";
 import { ZoneContextCard } from "@/components/ZoneContextCard";
 import { copyTextSafe } from "@/lib/clipboard";
@@ -74,11 +76,11 @@ const WORKBENCH_PRESETS: {
   severity: PresetSeverity;
 }[] = [
   { id: "ch4b_wrong_floor", label: "Chiller CH-4B in Room 302", badge: "Wrong floor", severity: "critical" },
-  { id: "po4422_short_delivery", label: "Gate B slip PO-4422", badge: "Short -2", severity: "critical" },
-  { id: "sitewalk_audio", label: "Level 2 site-walk memo", badge: "Ambiguous", severity: "warn" },
+  { id: "po4422_short_delivery", label: "Gate B slip PO-4422", badge: "2 missing", severity: "critical" },
+  { id: "sitewalk_audio", label: "Level 2 site-walk memo", badge: "Pick 2A or 2B", severity: "warn" },
   { id: "gen01_verified", label: "Generator GEN-01 yard pad", badge: "Verified", severity: "ok" },
-  { id: "glare_ambiguous", label: "Blurry nameplate hold", badge: "Ask human", severity: "warn" },
-  { id: "pmp999_unmatched", label: "Unknown pump PMP-999", badge: "No guess", severity: "warn" },
+  { id: "glare_ambiguous", label: "Blurry nameplate hold", badge: "Retake photo", severity: "warn" },
+  { id: "pmp999_unmatched", label: "Unknown pump PMP-999", badge: "Not on order", severity: "warn" },
 ];
 
 const CRITICAL_VERDICTS = new Set([
@@ -360,11 +362,17 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
+      const prevProjectId = activeProjectIdRef.current;
       const seq = ++actionSeqRef.current;
       handoffSeqRef.current += 1;
       activeProjectIdRef.current = "PROJ-HORIZON-DC1";
       setResolvingKey(null);
       setHandoffError(null);
+      if (prevProjectId !== "PROJ-HORIZON-DC1") {
+        setResult(null);
+        setOverview(null);
+        setFetchedZoneContext(null);
+      }
       setActiveProjectId("PROJ-HORIZON-DC1");
       setActiveScenarioId(scenarioId);
       setActiveTab(SCENARIO_TAB_MAP[scenarioId] ?? "equipment");
@@ -376,12 +384,21 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
       try {
         const res = await runDemoScenario(scenarioId, controller.signal);
         if (seq !== actionSeqRef.current || controller.signal.aborted) return;
+        lastFailedRetryRef.current = null;
         setResult(res);
         await refreshOverview("PROJ-HORIZON-DC1", seq, false);
       } catch (err) {
-        if (isAbortError(err) || controller.signal.aborted || seq !== actionSeqRef.current) return;
+        if (isAbortError(err) || controller.signal.aborted || seq !== actionSeqRef.current) {
+          if (prevProjectId !== "PROJ-HORIZON-DC1" && activeProjectIdRef.current === "PROJ-HORIZON-DC1") {
+            void refreshOverview("PROJ-HORIZON-DC1", seq, false);
+          }
+          return;
+        }
         const detail = err instanceof Error ? err.message : "Request failed";
-        setErrorMsg(`API connection error (${detail}). Check the FastAPI server and retry.`);
+        setErrorMsg(`Connection error (${detail}). Check that the SiteLens server is running and retry.`);
+        if (prevProjectId !== "PROJ-HORIZON-DC1") {
+          void refreshOverview("PROJ-HORIZON-DC1", seq, false);
+        }
       } finally {
         if (seq === actionSeqRef.current) {
           setBusy(false);
@@ -524,14 +541,18 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
     setResolvingKey(key);
     setHandoffError(null);
     setErrorMsg(null);
+    lastFailedRetryRef.current = async () => {
+      await handleResolveHandoff(handoffId, selectedEntityId, decision);
+    };
     try {
       const res = await resolveHandoff(handoffId, selectedEntityId, decision);
       if (hSeq !== handoffSeqRef.current) return;
+      lastFailedRetryRef.current = null;
       // CLICK-PATH-004: Only update the main workbench result if resolving the currently displayed handoff (or when blank)
       if (!result || result.handoff_id === handoffId) {
         setResult(res);
       }
-      toast.success("Handoff decision committed to audit ledger");
+      toast.success("Decision saved to project log");
       await refreshOverview(projectSnapshot, actionSeqRef.current, false);
     } catch (err) {
       if (hSeq !== handoffSeqRef.current) return;
@@ -570,6 +591,21 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
     setCopiedBrief(true);
     toast.success("Copied crew instructions");
     briefTimerRef.current = setTimeout(() => setCopiedBrief(false), 1800);
+  }
+
+  function handleExportHoldReport(currentResult: SiteLensResponse) {
+    const md = buildHoldReportMarkdown(currentResult);
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const prefix = currentResult.tool === "reconcile_gate_delivery" ? "sitelens-osd" : "sitelens-ncr";
+    a.href = url;
+    a.download = `${prefix}-${currentResult.request_id}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.success("Downloaded hold report (.md)");
   }
 
   async function handleCopyLaunchCmd() {
@@ -654,16 +690,16 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                 aria-label={`Review ${openHandoffCount} open handoffs in Registry`}
                 className="border-l border-sl-hairline-strong pl-3 min-h-[44px] inline-flex items-center font-medium text-sl-hold underline underline-offset-4 hover:text-sl-ink transition-colors whitespace-nowrap"
               >
-                {openHandoffCount} open
+                {openHandoffCount} needs review
               </button>
             ) : (
               <span className="border-l border-sl-hairline-strong pl-3 font-semibold text-sl-ink whitespace-nowrap">
-                0 open
+                0 pending reviews
               </span>
             )}
 
             <span className="border-l border-sl-hairline-strong pl-3 font-semibold text-sl-secondary whitespace-nowrap">
-              {modelModeLabel} mode
+              {modelModeLabel === "Hybrid" ? "Cloud + Offline" : "Offline ($0)"}
             </span>
           </div>
         </div>
@@ -759,6 +795,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             activeTab={activeTab}
             activeScenarioId={activeScenarioId}
             hasResult={Boolean(result)}
+            actionFailed={Boolean(errorMsg)}
             suggestedTags={suggestedTags}
             zoneOptions={overview?.zones.map((z) => z.zone_id) ?? []}
             zoneItems={overview?.zones ?? []}
@@ -804,22 +841,22 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
             </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
               <div>
-                <dt className="text-sl-mute">Auto-hold rule</dt>
-                <dd className="font-semibold text-sl-ink tabular-figures">Below 78% asks human</dd>
+                <dt className="text-sl-mute">Safety stop</dt>
+                <dd className="font-semibold text-sl-ink tabular-figures">Asks human &lt; 78%</dd>
               </div>
               <div>
-                <dt className="text-sl-mute">Indexed zones</dt>
+                <dt className="text-sl-mute">Rooms &amp; yards</dt>
                 <dd className="font-semibold text-sl-ink tabular-figures">
                   {overview?.zones.length ?? 0} zones
                 </dd>
               </div>
               <div>
-                <dt className="text-sl-mute">Privacy filter</dt>
+                <dt className="text-sl-mute">Privacy shield</dt>
                 <dd className="font-semibold text-sl-ink">Faces &amp; names hidden</dd>
               </div>
               <div>
-                <dt className="text-sl-mute">Audit receipt</dt>
-                <dd className="font-semibold text-sl-ink">SHA-256 locked</dd>
+                <dt className="text-sl-mute">Proof log</dt>
+                <dd className="font-semibold text-sl-ink">Tamper-proof</dd>
               </div>
             </dl>
           </div>
@@ -840,7 +877,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                   </div>
                   <p className="text-xs text-sl-secondary leading-relaxed break-words">
                     {isNetworkError
-                      ? "Make sure the SiteLens backend is running locally, then click Retry check."
+                      ? "Make sure the SiteLens app server is running locally (.\run.ps1), then click Retry check."
                       : errorMsg}
                   </p>
                 </div>
@@ -952,6 +989,10 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                   ))}
                 </div>
               )}
+
+              {overview && overview.zones.length > 0 && (
+                <SiteSpatialStage projectId={activeProjectId} overview={overview} result={null} />
+              )}
             </div>
           )}
 
@@ -1037,23 +1078,35 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                       <span className="text-xs font-bold text-sl-ink">
                         What to do next
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyCrewBrief(result)}
-                        className="min-h-[44px] px-3.5 py-1.5 co-btn-card inline-flex items-center gap-1.5 text-xs font-medium text-sl-ink whitespace-nowrap"
-                      >
-                        {copiedBrief ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-sl-brand" strokeWidth={2} aria-hidden="true" />
-                            <span>Copied instructions</span>
-                          </>
-                        ) : (
-                          <>
-                            <ClipboardCopy className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
-                            <span>Copy crew instructions</span>
-                          </>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {verdictTone !== "ok" && (
+                          <button
+                            type="button"
+                            onClick={() => handleExportHoldReport(result)}
+                            className="min-h-[44px] px-3.5 py-1.5 co-btn-card inline-flex items-center gap-1.5 text-xs font-medium text-sl-ink whitespace-nowrap"
+                          >
+                            <FileDown className="w-3.5 h-3.5 text-sl-hold" strokeWidth={1.75} aria-hidden="true" />
+                            <span>Export NCR hold (.md)</span>
+                          </button>
                         )}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyCrewBrief(result)}
+                          className="min-h-[44px] px-3.5 py-1.5 co-btn-card inline-flex items-center gap-1.5 text-xs font-medium text-sl-ink whitespace-nowrap"
+                        >
+                          {copiedBrief ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-sl-brand" strokeWidth={2} aria-hidden="true" />
+                              <span>Copied instructions</span>
+                            </>
+                          ) : (
+                            <>
+                              <ClipboardCopy className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
+                              <span>Copy crew instructions</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
@@ -1124,7 +1177,7 @@ export function SiteLensWorkbench({ externalTrigger, onOverviewChange }: Workben
                 )}
               </div>
 
-              <FloorplanOverlay result={result} />
+              <SiteSpatialStage projectId={activeProjectId} overview={overview} result={result} />
 
               <ZoneContextCard result={result} fetchedZoneContext={fetchedZoneContext} />
 

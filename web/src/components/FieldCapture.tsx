@@ -6,6 +6,7 @@ import {
   Camera,
   FileAudio,
   FileSpreadsheet,
+  FileText,
   Image as ImageIcon,
   Mic,
   MicOff,
@@ -110,6 +111,7 @@ interface Props {
   activeTab: ActiveTab;
   activeScenarioId: string | null;
   hasResult?: boolean;
+  actionFailed?: boolean;
   suggestedTags?: string[];
   zoneOptions?: string[];
   zoneItems?: ZoneOptionItem[];
@@ -156,6 +158,7 @@ export function FieldCapture({
   activeTab,
   activeScenarioId,
   hasResult = false,
+  actionFailed = false,
   suggestedTags = EMPTY_TAGS,
   zoneOptions = EMPTY_TAGS,
   zoneItems,
@@ -263,8 +266,9 @@ export function FieldCapture({
 
   function handleSelectFile(file: File, kind: "equipment" | "delivery" | "audio") {
     setSampleErr(null);
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
     const objectUrl =
-      kind !== "audio" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+      kind !== "audio" && !isPdf && typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
         ? URL.createObjectURL(file)
         : null;
     setPreview({
@@ -278,8 +282,8 @@ export function FieldCapture({
   function validateAndSubmitFile(file: File, kind: "equipment" | "delivery" | "audio") {
     if (isDisabled) return;
     if (kind === "audio") {
-      if (!file.type.startsWith("audio/") && !/\.wav$/i.test(file.name)) {
-        setSampleErr("Select a valid WAV audio recording.");
+      if (!file.type.startsWith("audio/") && !/\.(wav|mp3|m4a)$/i.test(file.name)) {
+        setSampleErr("Select a valid WAV, MP3, or M4A audio recording.");
         return;
       }
       if (file.size > MAX_AUDIO_BYTES) {
@@ -291,16 +295,19 @@ export function FieldCapture({
       return;
     }
 
-    if (!file.type.startsWith("image/") && !/\.(png|jpe?g|webp)$/i.test(file.name)) {
+    const isPdf = kind === "delivery" && (file.type === "application/pdf" || /\.pdf$/i.test(file.name));
+    const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(file.name);
+    if (!isImage && !isPdf) {
       setSampleErr(
         kind === "equipment"
           ? "Select a valid PNG or JPEG equipment photo."
-          : "Select a valid PNG or JPEG packing slip."
+          : "Select a valid PNG, JPEG, or PDF packing slip."
       );
       return;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setSampleErr("Image exceeds 10 MB limit.");
+    const maxBytes = isPdf ? MAX_AUDIO_BYTES : MAX_IMAGE_BYTES;
+    if (file.size > maxBytes) {
+      setSampleErr(isPdf ? "PDF packing slip exceeds 25 MB limit." : "Image exceeds 10 MB limit.");
       return;
     }
     handleSelectFile(file, kind);
@@ -661,7 +668,7 @@ export function FieldCapture({
                   <span>Choose photo from device</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,application/pdf,.pdf"
                     disabled={isDisabled}
                     className="sr-only"
                     onChange={(e) => {
@@ -768,13 +775,13 @@ export function FieldCapture({
                   <FileSpreadsheet className="w-4 h-4 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-sl-ink">Drop or select packing slip</div>
-                    <div className="text-xs text-sl-mute">Reconciles open PO lines, 10 MB max</div>
+                    <div className="text-xs text-sl-mute">Photo or PDF packing slip, 25 MB max</div>
                   </div>
                 </div>
                 <Upload className="w-4 h-4 text-sl-mute group-hover:text-sl-brand shrink-0 transition-colors" strokeWidth={1.6} aria-hidden="true" />
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,application/pdf,.pdf"
                   disabled={isDisabled}
                   className="sr-only"
                   onChange={(e) => {
@@ -816,7 +823,7 @@ export function FieldCapture({
                   <span>Choose photo from device</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/*,application/pdf,.pdf"
                     disabled={isDisabled}
                     className="sr-only"
                     onChange={(e) => {
@@ -884,14 +891,14 @@ export function FieldCapture({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <FileAudio className="w-4 h-4 text-sl-brand shrink-0" strokeWidth={1.75} aria-hidden="true" />
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-sl-ink">Drop or select site-walk audio (.wav)</div>
+                    <div className="text-sm font-semibold text-sl-ink">Drop or select site-walk audio (.wav / .mp3 / .m4a)</div>
                     <div className="text-xs text-sl-mute">Personal names hidden automatically, 25 MB max</div>
                   </div>
                 </div>
                 <Upload className="w-4 h-4 text-sl-mute group-hover:text-sl-brand shrink-0 transition-colors" strokeWidth={1.6} aria-hidden="true" />
                 <input
                   type="file"
-                  accept="audio/wav,audio/*"
+                  accept="audio/wav,audio/mpeg,audio/mp4,.wav,.mp3,.m4a,audio/*"
                   disabled={isDisabled}
                   className="sr-only"
                   onChange={(e) => {
@@ -968,7 +975,10 @@ export function FieldCapture({
               <Button
                 variant="brand"
                 disabled={isDisabled || !walkText.trim()}
-                onClick={() => onSubmitTranscript(walkText)}
+                onClick={() => {
+                  setSampleErr(null);
+                  onSubmitTranscript(walkText);
+                }}
                 className="w-full min-h-[44px]"
               >
                 Extract cited actions
@@ -997,6 +1007,7 @@ export function FieldCapture({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                setSampleErr(null);
                 if (!isDisabled && materialQuery.trim()) {
                   onLocateMaterial(materialQuery);
                 }
@@ -1072,7 +1083,11 @@ export function FieldCapture({
                 </>
               ) : (
                 <span className="h-12 w-12 shrink-0 rounded-inner border border-sl-hairline-strong bg-sl-surface flex items-center justify-center">
-                  <FileAudio className="w-5 h-5 text-sl-brand" strokeWidth={1.6} aria-hidden="true" />
+                  {visiblePreview.kind === "audio" ? (
+                    <FileAudio className="w-5 h-5 text-sl-brand" strokeWidth={1.6} aria-hidden="true" />
+                  ) : (
+                    <FileText className="w-5 h-5 text-sl-brand" strokeWidth={1.6} aria-hidden="true" />
+                  )}
                 </span>
               )}
               <div className="min-w-0 space-y-1">
@@ -1085,12 +1100,14 @@ export function FieldCapture({
                     className={`inline-flex items-center rounded-stock px-2 py-0.5 text-xs font-medium ${
                       busy
                         ? "bg-sl-brand-tint text-sl-brand"
-                        : hasResult
-                          ? "bg-sl-surface text-sl-ink border border-sl-hairline-strong"
-                          : "bg-sl-surface text-sl-mute"
+                        : actionFailed
+                          ? "bg-sl-hold-tint text-sl-hold border border-sl-hold/30"
+                          : hasResult
+                            ? "bg-sl-surface text-sl-ink border border-sl-hairline-strong"
+                            : "bg-sl-surface text-sl-mute"
                     }`}
                   >
-                    {busy ? "verifying…" : hasResult ? "sanitized" : "selected"}
+                    {busy ? "checking…" : actionFailed ? "failed" : hasResult ? "faces hidden" : "selected"}
                   </span>
                 </div>
               </div>

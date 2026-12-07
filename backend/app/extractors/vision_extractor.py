@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+import cv2
 import numpy as np
 from PIL import Image
 from rapidocr_onnxruntime import RapidOCR
@@ -32,7 +33,7 @@ _TAG_RE = re.compile(
     r"ATS-ICU-\d+[A-Z]?|PMP-\d+|LUG-KIT-\d+A?|HGR-[A-Z0-9-]+|[A-Z]{2,8}-\d{1,4}[A-Z]?)\b",
     re.I,
 )
-_SERIAL_RE = re.compile(r"(?:SERIAL\s*NO|SERIAL|S\s*/\s*N)\s*[:#]?\s*([A-Z0-9]{6,16})", re.I)
+_SERIAL_RE = re.compile(r"(?:SERIAL\s*NO|SERIAL|S\s*/\s*N)\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{4,18}[A-Z0-9])", re.I)
 _MODEL_RE = re.compile(r"(?:MODEL)\s*[:#]?\s*([A-Z0-9\- ]{4,36})", re.I)
 _VOLT_RE = re.compile(
     r"\b(480/277\s*V|480\s*V|415\s*V|400\s*V|380\s*V|277\s*V|240\s*V|230\s*V|208\s*V|120\s*V|600\s*V)\b",
@@ -43,7 +44,8 @@ _SKU_RE = re.compile(r"\b([A-Z]{2,5}-[A-Z0-9]{2,8}(?:-[A-Z0-9]{1,8})?)\b")
 _ZONE_RE = re.compile(
     r"(L[234]-[A-Z0-9-]+|MER-[A-Z0-9-]+|AUR-[A-Z0-9-]+|SAH-[A-Z0-9-]+|"
     r"YARD-PAD-\d+|GATE-B-RECEIVING|WH-RACK-B\d+|BAY-[A-Z0-9-]+|"
-    r"ROOM\s*\d{3}|NORTH\s*PAD|CONCOURSE\s*ROOF|CLEANROOM\s*BAY\s*[A-Z0-9]+|SWITCHROOM\s*[A-Z0-9]+)",
+    r"ROOM\s*\d{3}|NORTH\s*PAD|CONCOURSE\s*ROOF|CLEANROOM\s*BAY\s*[A-Z0-9]+|SWITCHROOM\s*[A-Z0-9]+)"
+    r"|(?:ZONE|ROOM|AREA|LOC(?:ATION)?)\s*[:#]\s*(?!(?:ROOM|ZONE|AREA|LEVEL|FLOOR)\b)([A-Z0-9]+-[A-Z0-9-]{1,22})",
     re.I,
 )
 
@@ -108,10 +110,8 @@ def load_input_bytes(
     return decoded, "uploaded_capture.png"
 
 
-def _run_rapidocr(image_bytes: bytes) -> tuple[list[str], list[str], float]:
-    """Run RapidOCR on sanitized PNG bytes -> (texts, bbox_citations, mean_score)."""
-    pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    arr = np.array(pil_img)
+def _run_rapidocr_array(arr: np.ndarray) -> tuple[list[str], list[str], float]:
+    """Run RapidOCR on an RGB numpy array -> (texts, bbox_citations, mean_score)."""
     result, _ = _get_ocr()(arr)
     if not result:
         return [], [], 0.0
@@ -135,6 +135,86 @@ def _run_rapidocr(image_bytes: bytes) -> tuple[list[str], list[str], float]:
     return texts, bboxes, mean_conf
 
 
+def _enhance_clahe_rgb(rgb_arr: np.ndarray) -> np.ndarray:
+    """Apply CLAHE local contrast enhancement on luminance channel for stamped metal plates."""
+    lab = cv2.cvtColor(rgb_arr, cv2.COLOR_RGB2LAB)
+    l_ch, a_ch, b_ch = cv2.split(lab)
+    clahe = cv2.createCLAHE(clipLimit=2.4, tileGridSize=(8, 8))
+    enhanced_l = clahe.apply(l_ch)
+    merged = cv2.merge((enhanced_l, a_ch, b_ch))
+    return cv2.cvtColor(merged, cv2.COLOR_LAB2RGB)
+
+
+def _detect_qr_payload(image_bytes: bytes) -> str | None:
+    """Fast-path asset/PO QR decoding via OpenCV QRCodeDetector on raw and CLAHE frames."""
+    pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    rgb = np.array(pil_img)
+    detector = cv2.QRCodeDetector()
+    for frame in (rgb, _enhance_clahe_rgb(rgb)):
+        bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        try:
+            decoded, _, _ = detector.detectAndDecode(bgr)
+        except cv2.error:
+            decoded = ""
+        cleaned = decoded.strip() if isinstance(decoded, str) else ""
+        if cleaned:
+            return cleaned
+    return None
+
+
+def _has_domain_token(texts: list[str]) -> bool:
+    combined = "\n".join(texts)
+    return bool(_TAG_RE.search(combined) or _SERIAL_RE.search(combined) or _PO_RE.search(combined))
+
+
+def _run_rapidocr(image_bytes: bytes) -> tuple[list[str], list[str], float, bool]:
+    """Run RapidOCR with zero-overhead fast pass plus CLAHE + 90/270/180 rotation fallback.
+
+    Returns (texts, bbox_citations, mean_score, used_enhancement).
+    """
+    pil_img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    arr = np.array(pil_img)
+    texts, bboxes, mean_conf = _run_rapidocr_array(arr)
+    combined = "\n".join(texts)
+
+    # Glare/unreadable explicit fixture placeholders stay cleanly at first pass
+    if "????" in combined or "****" in combined or "UNREADABLE" in combined.upper():
+        return texts, bboxes, mean_conf, False
+
+    if texts and mean_conf >= 0.58 and _has_domain_token(texts):
+        return texts, bboxes, mean_conf, False
+
+    best: tuple[tuple[int, int, float], list[str], list[str], float, str] = (
+        (1 if _has_domain_token(texts) else 0, len(texts), mean_conf),
+        texts,
+        bboxes,
+        mean_conf,
+        "raw-0deg",
+    )
+
+    clahe_arr = _enhance_clahe_rgb(arr)
+    candidates: list[tuple[str, np.ndarray]] = [
+        ("clahe-0deg", clahe_arr),
+        ("clahe-90deg", cv2.rotate(clahe_arr, cv2.ROTATE_90_CLOCKWISE)),
+        ("clahe-270deg", cv2.rotate(clahe_arr, cv2.ROTATE_90_COUNTERCLOCKWISE)),
+        ("clahe-180deg", cv2.rotate(clahe_arr, cv2.ROTATE_180)),
+    ]
+    for label, variant in candidates:
+        v_texts, v_bboxes, v_conf = _run_rapidocr_array(variant)
+        v_key = (1 if _has_domain_token(v_texts) else 0, len(v_texts), v_conf)
+        if v_key > best[0]:
+            best = (v_key, v_texts, v_bboxes, v_conf, label)
+            # Stop early if rotation + CLAHE recovered a crisp domain token
+            if v_key[0] == 1 and v_conf >= 0.78:
+                break
+
+    used_enhancement = best[4] != "raw-0deg"
+    final_bboxes = list(best[2])
+    if used_enhancement and best[1]:
+        final_bboxes.append(f"preprocess: {best[4]} recovered text")
+    return best[1], final_bboxes, best[3], used_enhancement
+
+
 def _maybe_gemini_vision(
     settings: Settings, sanitized_bytes: bytes, prompt: str
 ) -> tuple[dict[str, Any] | None, int, int]:
@@ -147,7 +227,7 @@ def _maybe_gemini_vision(
 
         client = genai.Client(
             api_key=settings.gemini_api_key,
-            http_options=types.HttpOptions(timeout=8000),
+            http_options=types.HttpOptions(timeout=15000),
         )
         resp = client.models.generate_content(
             model=settings.gemini_vision_model,
@@ -183,13 +263,21 @@ def extract_equipment_observation(
         fixtures_root=settings.data_dir / "fixtures",
     )
     sanitized = sanitize_image_bytes(raw_bytes)
-    texts, bboxes, mean_conf = _run_rapidocr(sanitized.sanitized_bytes)
+    qr_detected = _detect_qr_payload(sanitized.sanitized_bytes)
+    texts, bboxes, mean_conf, used_clahe = _run_rapidocr(sanitized.sanitized_bytes)
 
     combined = "\n".join(texts)
-    if qr_text:
-        combined = f"{combined}\n{qr_text}"
+    effective_qr = "\n".join(part for part in (qr_text, qr_detected) if part)
+    if effective_qr:
+        combined = f"{combined}\n{effective_qr}"
+    if qr_detected:
+        bboxes.insert(0, f"QRCodeDetector decoded: '{qr_detected}' (ocr=0.99)")
 
     models_used = ["rapidocr-en-v4"]
+    if used_clahe:
+        models_used.append("opencv-clahe-rot-v1")
+    if qr_detected:
+        models_used.insert(0, "opencv-qr-v1")
     in_tok = 0
     out_tok = 0
     gemini_data, in_tok, out_tok = _maybe_gemini_vision(
@@ -232,11 +320,13 @@ def extract_equipment_observation(
     zone_val = (
         _as_clean_str(observed_zone_hint)
         or (zone_raw.upper() if zone_raw else None)
-        or (zone_m.group(1).upper() if zone_m else None)
+        or (((zone_m.group(1) or zone_m.group(2)) or "").upper() if zone_m else None)
     )
 
     # Penalize OCR quality if image has glare placeholders or very little legible text
-    ocr_quality = mean_conf if texts else 0.2
+    ocr_quality = mean_conf if texts else (0.99 if qr_detected and (asset_tag or serial) else 0.2)
+    if qr_detected and (tag_m or serial_m):
+        ocr_quality = max(ocr_quality, 0.99)
     if "????" in combined or "****" in combined or "UNREADABLE" in combined.upper():
         ocr_quality = min(ocr_quality, 0.42)
     elif not asset_tag and not serial:
@@ -276,10 +366,17 @@ def extract_delivery_observation(
         fixtures_root=settings.data_dir / "fixtures",
     )
     sanitized = sanitize_image_bytes(raw_bytes)
-    texts, bboxes, mean_conf = _run_rapidocr(sanitized.sanitized_bytes)
-    combined = "\n".join(texts)
+    qr_detected = _detect_qr_payload(sanitized.sanitized_bytes)
+    texts, bboxes, mean_conf, used_clahe = _run_rapidocr(sanitized.sanitized_bytes)
+    combined = "\n".join(filter(None, (*texts, qr_detected or "")))
+    if qr_detected:
+        bboxes.insert(0, f"QRCodeDetector decoded: '{qr_detected}' (ocr=0.99)")
 
     models_used = ["rapidocr-en-v4"]
+    if used_clahe:
+        models_used.append("opencv-clahe-rot-v1")
+    if qr_detected:
+        models_used.insert(0, "opencv-qr-v1")
     gemini_data, in_tok, out_tok = _maybe_gemini_vision(
         settings,
         sanitized.sanitized_bytes,

@@ -96,14 +96,26 @@ test.describe("SiteLens End-to-End Browser Verification", () => {
     await page.getByRole("button", { name: /Audit receipt & technical details/i }).click();
     await expect(page.getByText("WRONG_LOCATION_CRITICAL", { exact: true })).toBeVisible();
     await expect(page.getByText("Spatial Mismatch — Hold Rigging Before Bolting")).toBeVisible();
-    await expect(page.getByText("FOUND HERE")).toBeVisible();
-    await expect(page.getByText("SPECIFIED SPOT")).toBeVisible();
+    await expect(page.getByText("FOUND HERE", { exact: true })).toBeVisible();
+    await expect(page.getByText("SPECIFIED SPOT", { exact: true })).toBeVisible();
 
     // Open crafted architectural sheet inspector dialog and close via Escape
     await page.getByRole("button", { name: "Inspect M-301 full drawing" }).click();
     await expect(page.getByText("Observed on Site — Sheet M-301")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByText("Observed on Site — Sheet M-301")).toBeHidden();
+
+    // Verify interactive 3D Isometric rotation and 3D BIM (.ifc) panel + API endpoint
+    await expect(page.getByText("3D Isometric Floor Stack")).toBeVisible();
+    await page.getByRole("button", { name: /Rotate isometric building 90 degrees/i }).click();
+    await expect(page.getByText(/Angle 90°/)).toBeVisible();
+    await page.getByRole("button", { name: "3D BIM (.ifc)" }).click();
+    await expect(page.getByText(/Real 3D BIM Viewer/i)).toBeVisible();
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+    const bimResp = await page.request.get(`${apiBase}/api/v1/project/PROJ-HORIZON-DC1/bim.ifc`);
+    expect(bimResp.status(), "/bim.ifc HTTP status").toBe(200);
+    expect(await bimResp.text()).toContain("ISO-10303-21;");
+    await page.getByRole("button", { name: "3D + 2D Split" }).click();
 
     // Switch workflow tab to Gate slip and trigger live PO-4422 reconciliation via Dispatch Strip
     await page.getByRole("tab", { name: "Gate slip" }).click();

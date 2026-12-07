@@ -400,6 +400,7 @@ def test_sitewalk_zone_title_keywords_decisions_and_summary_tags(
 
 def test_audio_validation_500_slice_and_local_wav_guidance(
     sitelens_service: SiteLensService,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Corrupted RIFF/WAVE bytes rejected via wave.open
     with pytest.raises(ValueError, match="Corrupted or unsupported WAV"):
@@ -412,7 +413,7 @@ def test_audio_validation_500_slice_and_local_wav_guidance(
     obs = extract_audio_observation(sitelens_service.settings, audio_path_or_b64=many)
     assert len(obs.segments) == 500
 
-    # Local uploaded WAV without sidecar yields helpful non-error guidance
+    # Local uploaded WAV without sidecar transcribes offline via faster-whisper
     wav_bytes = (DATA_DIR / "fixtures" / "sitewalk_memo.wav").read_bytes()
     b64_wav = f"data:audio/wav;base64,{base64.b64encode(wav_bytes).decode('ascii')}"
     resp = sitelens_service.process_site_walk_audio(
@@ -420,8 +421,18 @@ def test_audio_validation_500_slice_and_local_wav_guidance(
         audio_path_or_b64=b64_wav,
     )
     assert resp.status == "NEEDS_HUMAN_REVIEW"
-    assert "hybrid mode" in resp.summary.lower()
-    assert "GEMINI_API_KEY" in (resp.handoff_reason or "")
+    assert resp.verdict == "CONTAINS_AMBIGUITIES_REVIEW"
+    assert "faster-whisper-tiny.en" in resp.telemetry.models_used
+
+    # When offline Whisper is disabled, fallback guidance explicitly mentions hybrid mode + GEMINI_API_KEY
+    monkeypatch.setenv("SITELENS_DISABLE_WHISPER", "1")
+    resp_disabled = sitelens_service.process_site_walk_audio(
+        project_id="PROJ-HORIZON-DC1",
+        audio_path_or_b64=b64_wav,
+    )
+    assert resp_disabled.status == "NEEDS_HUMAN_REVIEW"
+    assert "hybrid mode" in resp_disabled.summary.lower()
+    assert "GEMINI_API_KEY" in (resp_disabled.handoff_reason or "")
 
 
 def test_main_http_status_codes_lifespan_mime_csp_and_mcp_error_boundary(

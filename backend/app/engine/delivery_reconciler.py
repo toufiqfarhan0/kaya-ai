@@ -53,6 +53,7 @@ class DeliveryObservation:
     faces_blurred: int
     plates_blurred: int
     mode: str
+    pii_redacted: bool = False
 
 
 def reconcile_line_quantities(
@@ -93,7 +94,11 @@ def reconcile_delivery(
         faces_blurred=observation.faces_blurred,
         plates_blurred=observation.plates_blurred,
         pii_redacted=(
-            clean_driver.pii_redacted or ocr_redacted or observation.faces_blurred > 0 or observation.plates_blurred > 0
+            clean_driver.pii_redacted
+            or ocr_redacted
+            or observation.pii_redacted
+            or observation.faces_blurred > 0
+            or observation.plates_blurred > 0
         ),
         person_tracking_disabled=True,
         synthetic_actor_id=clean_driver.clean_text,

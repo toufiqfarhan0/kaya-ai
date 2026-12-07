@@ -1,8 +1,10 @@
 import type {
+  BimInspectResult,
   ProjectImportPayload,
   ProjectOverview,
   ProjectSummary,
   SiteLensResponse,
+  SubmittalParseResult,
   ZoneContext,
   ZonePlannedPoItem,
   ZoneScheduleActivity,
@@ -343,4 +345,30 @@ export async function resolveHandoff(
     }),
   });
   return parseOrThrow<SiteLensResponse>(res);
+}
+
+export function getProjectBimUrl(projectId: string): string {
+  return `${API_BASE}/api/v1/project/${encodeURIComponent(projectId)}/bim.ifc`;
+}
+
+export async function parseSubmittalPdf(file: File, signal?: AbortSignal): Promise<SubmittalParseResult> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/api/v1/submittals/parse`, {
+    method: "POST",
+    body: form,
+    signal,
+  });
+  return parseOrThrow<SubmittalParseResult>(res);
+}
+
+export async function inspectBimModel(file: File, signal?: AbortSignal): Promise<BimInspectResult> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/api/v1/bim/inspect`, {
+    method: "POST",
+    body: form,
+    signal,
+  });
+  return parseOrThrow<BimInspectResult>(res);
 }

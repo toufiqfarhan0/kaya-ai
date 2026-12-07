@@ -21,6 +21,51 @@ from app.models.schemas import (
 from app.privacy.sanitizer import sanitize_actor_id, scrub_pii_text
 
 
+def _zone_coords_payload(zone: dict[str, Any]) -> dict[str, Any]:
+    """Serialize a drawing zone row into a normalized 2D CAD overlay coordinate payload."""
+    svg = str(zone["svg_file"])
+    return {
+        "zone_id": zone["zone_id"],
+        "sheet": zone["sheet"],
+        "grid": zone["grid"],
+        "svg_file": svg if svg.startswith("floorplans/") else f"floorplans/{svg}",
+        "x": zone["pin_x"],
+        "y": zone["pin_y"],
+    }
+
+
+def _enrich_warehouse_entity(
+    store: SiteLensStore,
+    project_id: str,
+    row: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, Any] | None, list[dict[str, Any]]]:
+    """Attach zone context and 2D CAD sheet coordinates to a staged warehouse record."""
+    storage_zone = store.get_zone(project_id, str(row["storage_zone_id"]))
+    target_zone = store.get_zone(project_id, str(row["target_zone_id"]))
+    enriched = dict(row)
+    storage_ctx = build_zone_context(store, project_id, str(row["storage_zone_id"]))
+    target_ctx = build_zone_context(store, project_id, str(row["target_zone_id"]))
+    nearby_in_storage = [
+        item
+        for item in storage_ctx["staged_here"]
+        if str(item["inventory_id"]) != str(row["inventory_id"])
+    ]
+    same_target_items = [
+        po
+        for po in target_ctx["planned_po_items"]
+        if str(po["asset_tag"]).upper() != str(row["asset_tag"]).upper()
+    ]
+    enriched["nearby_in_storage_zone"] = nearby_in_storage
+    enriched["same_target_zone_items"] = same_target_items
+    enriched["zone_schedule_activities"] = target_ctx["schedule_activities"]
+    enriched["sibling_sheet_zones"] = target_ctx["sibling_sheet_zones"]
+    if storage_zone:
+        enriched["storage_coords"] = _zone_coords_payload(storage_zone)
+    if target_zone:
+        enriched["target_coords"] = _zone_coords_payload(target_zone)
+    return enriched, storage_zone, target_zone, nearby_in_storage
+
+
 def locate_warehouse_material(
     store: SiteLensStore,
     *,
@@ -318,6 +363,24 @@ def locate_warehouse_material(
             reason=f"Query '{safe_query}' matched {len(matches)} staged inventory items.",
             candidates=[c.model_dump() for c in candidates],
         )
+        enriched_ambiguous, ambig_storage_zone, _, _ = _enrich_warehouse_entity(store, project_id, matches[0])
+        ambig_citations = [
+            Citation(
+                source_type="warehouse",
+                doc_id=str(m["inventory_id"]),
+                ref=f"{m['asset_tag']} at {m['rack_or_bay']} ({m['po_id']})",
+            )
+            for m in matches[:4]
+        ]
+        if ambig_storage_zone:
+            ambig_citations.append(
+                Citation(
+                    source_type="drawing",
+                    doc_id=str(ambig_storage_zone["sheet"]),
+                    ref=f"Matched staging zone {ambig_storage_zone['zone_id']} Grid {ambig_storage_zone['grid']}",
+                    url_or_path=str(ambig_storage_zone["svg_file"]),
+                )
+            )
         resp = SiteLensResponse(
             request_id=request_id,
             tool="locate_material",
@@ -330,15 +393,8 @@ def locate_warehouse_material(
             handoff_reason=f"Multiple staged records match '{safe_query}'; confirm exact tag.",
             candidates=candidates,
             summary=f"Query '{safe_query}' matched {len(matches)} staged items; select one before dispatch.",
-            matched_entities=matches,
-            citations=[
-                Citation(
-                    source_type="warehouse",
-                    doc_id=str(m["inventory_id"]),
-                    ref=f"{m['asset_tag']} at {m['rack_or_bay']} ({m['po_id']})",
-                )
-                for m in matches[:4]
-            ],
+            matched_entities=[enriched_ambiguous, *matches[1:]],
+            citations=ambig_citations,
             recommended_actions=[
                 RecommendedAction(
                     action="HUMAN_DISAMBIGUATION_REQUIRED",
@@ -364,8 +420,9 @@ def locate_warehouse_material(
         return resp
 
     first = matches[0]
-    storage_zone = store.get_zone(project_id, str(first["storage_zone_id"]))
-    target_zone = store.get_zone(project_id, str(first["target_zone_id"]))
+    enriched_first, storage_zone, target_zone, nearby_in_storage = _enrich_warehouse_entity(
+        store, project_id, first
+    )
     cites = [
         Citation(
             source_type="warehouse",
@@ -402,24 +459,6 @@ def locate_warehouse_material(
             )
         )
 
-    enriched_first = dict(first)
-    storage_ctx = build_zone_context(store, project_id, str(first["storage_zone_id"]))
-    target_ctx = build_zone_context(store, project_id, str(first["target_zone_id"]))
-    nearby_in_storage = [
-        item
-        for item in storage_ctx["staged_here"]
-        if str(item["inventory_id"]) != str(first["inventory_id"])
-    ]
-    same_target_items = [
-        po
-        for po in target_ctx["planned_po_items"]
-        if str(po["asset_tag"]).upper() != str(first["asset_tag"]).upper()
-    ]
-    enriched_first["nearby_in_storage_zone"] = nearby_in_storage
-    enriched_first["same_target_zone_items"] = same_target_items
-    enriched_first["zone_schedule_activities"] = target_ctx["schedule_activities"]
-    enriched_first["sibling_sheet_zones"] = target_ctx["sibling_sheet_zones"]
-
     if nearby_in_storage:
         cites.append(
             Citation(
@@ -428,27 +467,6 @@ def locate_warehouse_material(
                 ref=f"{len(nearby_in_storage)} co-located item(s) nearby in {first['storage_zone_id']}",
             )
         )
-
-    if storage_zone:
-        s_svg = str(storage_zone["svg_file"])
-        enriched_first["storage_coords"] = {
-            "zone_id": storage_zone["zone_id"],
-            "sheet": storage_zone["sheet"],
-            "grid": storage_zone["grid"],
-            "svg_file": s_svg if s_svg.startswith("floorplans/") else f"floorplans/{s_svg}",
-            "x": storage_zone["pin_x"],
-            "y": storage_zone["pin_y"],
-        }
-    if target_zone:
-        t_svg = str(target_zone["svg_file"])
-        enriched_first["target_coords"] = {
-            "zone_id": target_zone["zone_id"],
-            "sheet": target_zone["sheet"],
-            "grid": target_zone["grid"],
-            "svg_file": t_svg if t_svg.startswith("floorplans/") else f"floorplans/{t_svg}",
-            "x": target_zone["pin_x"],
-            "y": target_zone["pin_y"],
-        }
     enriched_matches = [enriched_first, *matches[1:]]
 
     nearby_summary = (

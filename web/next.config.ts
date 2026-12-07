@@ -22,7 +22,7 @@ const nextConfig: NextConfig = {
           {
             key: "Content-Security-Policy",
             value:
-              `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://api.fontshare.com; img-src 'self' data: blob: ${apiConnectSources}; connect-src 'self' ${apiConnectSources} ws://127.0.0.1:3000 ws://localhost:3000; font-src 'self' data: https://cdn.fontshare.com https://api.fontshare.com; object-src 'none'; frame-ancestors 'none';`,
+              `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://api.fontshare.com; img-src 'self' data: blob: ${apiConnectSources}; connect-src 'self' ${apiConnectSources} ws://127.0.0.1:3000 ws://localhost:3000; font-src 'self' data: https://cdn.fontshare.com https://api.fontshare.com; object-src 'none'; frame-ancestors 'none';`,
           },
         ],
       },

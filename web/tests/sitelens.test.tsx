@@ -6,8 +6,12 @@ import { FieldCapture } from "@/components/FieldCapture";
 import { FloorplanOverlay } from "@/components/FloorplanOverlay";
 import { McpInspectorDrawer } from "@/components/McpInspectorDrawer";
 import { ProjectRegistryDialog } from "@/components/ProjectRegistryDialog";
+import { SiteIsoMap } from "@/components/SiteIsoMap";
 import { SiteLensWorkbench } from "@/components/SiteLensWorkbench";
+import { SiteSpatialStage } from "@/components/SiteSpatialStage";
 import { SiteWalkLedger } from "@/components/SiteWalkLedger";
+import { boundsOf, boxFaces, depthOf, diamond, project, rotate, rotateExtent } from "@/lib/iso/projection";
+import { buildSiteIsoScene } from "@/lib/iso/siteScene";
 import { ZoneContextCard } from "@/components/ZoneContextCard";
 import SiteLensLandingPage from "@/app/page";
 import SiteLensWorkbenchPage from "@/app/workbench/page";
@@ -21,6 +25,7 @@ import {
 } from "@/lib/api";
 import {
   buildCrewBriefText,
+  buildHoldReportMarkdown,
   formatActionHeadline,
   formatCrewGuidance,
   formatVerdictHeadline,
@@ -711,5 +716,192 @@ describe("SiteLens UI Components", () => {
     expect(screen.getByText("Slide 8 / 9")).toBeInTheDocument();
     expect(screen.getByAltText(/Level 4 mechanical penthouse chiller bay/i)).toBeInTheDocument();
     expect(screen.getByAltText(/Gate B receiving bay electrical conduit racks/i)).toBeInTheDocument();
+  });
+
+  it("formats and triggers downloadable NCR Hold Markdown report on critical verdicts", async () => {
+    const md = buildHoldReportMarkdown(WRONG_FLOOR_RESPONSE);
+    expect(md).toContain("SiteLens Field Non-Conformance & Hold Report (NCR)");
+    expect(md).toContain(WRONG_FLOOR_RESPONSE.evidence_hash);
+    expect(md).toContain("WRONG_LOCATION_CRITICAL");
+
+    const createUrlSpy = vi.fn(() => "blob:sitelens-ncr");
+    const revokeSpy = vi.fn();
+    Object.assign(URL, { createObjectURL: createUrlSpy, revokeObjectURL: revokeSpy });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/health")) {
+          return new Response(
+            JSON.stringify({ status: "ok", mode: "local", ocr_ready: true, projects_indexed: 4, open_handoffs: 0 }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/api/v1/projects")) {
+          return new Response(JSON.stringify([{ project_id: "PROJ-HORIZON-DC1", name: "Project Horizon", location: "SJ" }]), { status: 200 });
+        }
+        if (url.includes("/overview")) {
+          return new Response(JSON.stringify({ zones: [], po_lines: [], submittals: [], schedule: [], warehouse: [], open_handoffs: [], audit_ledger: [] }), { status: 200 });
+        }
+        return new Response(JSON.stringify(WRONG_FLOOR_RESPONSE), { status: 200 });
+      })
+    );
+
+    render(<SiteLensWorkbench />);
+    fireEvent.click(screen.getByRole("button", { name: /Chiller CH-4B in Room 302/i }));
+    const exportBtn = await screen.findByRole("button", { name: /Export NCR hold/i });
+    fireEvent.click(exportBtn);
+    expect(createUrlSpy).toHaveBeenCalledTimes(1);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    clickSpy.mockRestore();
+  });
+
+  it("projects 2:1 isometric coordinates and builds 3D spatial scenes across workflows", () => {
+    const rot1 = rotate(10, 20, 1);
+    expect(rot1).toEqual({ x: -20, y: 10 });
+    expect(rotateExtent(20, 10, 0)).toEqual({ x: 20, y: 10 });
+    expect(rotateExtent(20, 10, 1)).toEqual({ x: 10, y: 20 });
+    const pt = project(100, 0, 50);
+    expect(pt.x).toBeCloseTo(50, 5);
+    expect(pt.y).toBeCloseTo(25 - 50, 5);
+    expect(depthOf(10, 20)).toBe(30);
+    expect(depthOf(10, 20, 5, 3)).toBe(38);
+    const d = diamond(0, 0, 20, 10, 0);
+    expect(d[0]).toEqual(project(-20, -10, 0));
+    expect(d[1]).toEqual(project(20, -10, 0));
+    expect(d[2]).toEqual(project(20, 10, 0));
+    expect(d[3]).toEqual(project(-20, 10, 0));
+    expect(
+      boundsOf([
+        { x: -5, y: 2 },
+        { x: 12, y: -3 },
+        { x: 3, y: 9 },
+      ])
+    ).toEqual({ minX: -5, maxX: 12, minY: -3, maxY: 9 });
+    const faces = boxFaces(0, 0, 20, 20, 40, 0);
+    expect(faces.roof).toHaveLength(4);
+    expect(faces.left).toHaveLength(4);
+    expect(faces.right).toHaveLength(4);
+
+    const overview: ProjectOverview = {
+      project_id: "PROJ-HORIZON-DC1",
+      zones: [
+        {
+          zone_id: "L4-PENTHOUSE-N",
+          name: "Penthouse Chiller Bay 1",
+          level: "Level 4",
+          sheet: "M-401",
+          rev: "Rev 2",
+          grid: "C4",
+          svg_file: "M-401.svg",
+          pin_x: 540,
+          pin_y: 175,
+        },
+        {
+          zone_id: "L3-PLANT-302",
+          name: "Chiller Room 302",
+          level: "Level 3",
+          sheet: "M-301",
+          rev: "Rev 1",
+          grid: "B3",
+          svg_file: "M-301.svg",
+          pin_x: 260,
+          pin_y: 240,
+        },
+      ],
+      po_lines: [],
+      schedule: [],
+      warehouse: [],
+      open_handoffs: [],
+      audit_ledger: [],
+    };
+
+    const mismatchScene = buildSiteIsoScene("PROJ-HORIZON-DC1", overview, WRONG_FLOOR_RESPONSE);
+    expect(mismatchScene.slabs).toHaveLength(2);
+    expect(mismatchScene.blocks.some((b) => b.tone === "hold")).toBe(true);
+    expect(mismatchScene.arcs).toHaveLength(1);
+    expect(mismatchScene.arcs[0]?.label).toBe("L3-PLANT-302 -> L4-PENTHOUSE-N");
+
+    // SPEC_MISMATCH, VERIFIED_MATCH, missing observed_zone arc guard, & gate delivery per-item variance check
+    const specMismatch = buildSiteIsoScene("PROJ-HORIZON-DC1", overview, {
+      ...WRONG_FLOOR_RESPONSE,
+      verdict: "SPEC_MISMATCH",
+    });
+    expect(specMismatch.blocks.some((b) => b.tone === "hold")).toBe(true);
+
+    const verifiedScene = buildSiteIsoScene("PROJ-HORIZON-DC1", overview, {
+      ...WRONG_FLOOR_RESPONSE,
+      verdict: "VERIFIED_MATCH",
+      matched_entities: [{ observed_zone: "L4-PENTHOUSE-N", expected_zone: "L4-PENTHOUSE-N", asset_tag: "CH-4B" }],
+    });
+    expect(verifiedScene.blocks.some((b) => b.tone === "verified")).toBe(true);
+    expect(verifiedScene.arcs).toHaveLength(0);
+
+    const noObsScene = buildSiteIsoScene("PROJ-HORIZON-DC1", overview, {
+      ...WRONG_FLOOR_RESPONSE,
+      matched_entities: [{ expected_zone: "L4-PENTHOUSE-N", asset_tag: "CH-4B" }],
+    });
+    expect(noObsScene.arcs).toHaveLength(0);
+
+    const overviewWithPo: ProjectOverview = {
+      ...overview,
+      po_lines: [
+        { po_id: "PO-4422", line_number: 1, asset_tag: "LP-2A", expected_zone_id: "L3-PLANT-302", model: "NQ" },
+        { po_id: "PO-4422", line_number: 3, asset_tag: "LUG-KIT-400A", expected_zone_id: "L4-PENTHOUSE-N", model: "Lug" },
+      ],
+    };
+    const gateScene = buildSiteIsoScene("PROJ-HORIZON-DC1", overviewWithPo, {
+      ...WRONG_FLOOR_RESPONSE,
+      tool: "reconcile_gate_delivery",
+      verdict: "SHORT_SHIPMENT_HOLD",
+      matched_entities: [
+        { asset_tag: "OTHER-ITEM", variance: 0, po_id: "PO-4422" },
+        { asset_tag: "LUG-KIT-400A", variance: -2, po_id: "PO-4422" },
+        { asset_tag: "LP-2A", variance: 0, po_id: "PO-4422" },
+      ],
+    });
+    expect(gateScene.blocks.find((b) => b.id === "eq:LP-2A")?.tone).toBe("neutral");
+    expect(gateScene.blocks.find((b) => b.id === "eq:LUG-KIT-400A")?.tone).toBe("hold");
+
+    render(<SiteIsoMap projectId="PROJ-HORIZON-DC1" overview={overview} result={WRONG_FLOOR_RESPONSE} />);
+    expect(screen.getByText(/Rotate 90/i)).toBeInTheDocument();
+    expect(screen.getByText(/Angle 0°/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Rotate isometric building 90 degrees/i }));
+    expect(screen.getByText(/Angle 90°/i)).toBeInTheDocument();
+  });
+
+  it("renders SiteSpatialStage mode tabs including 3D BIM (.ifc) fallback in JSDOM", async () => {
+    const overview: ProjectOverview = {
+      project_id: "PROJ-HORIZON-DC1",
+      zones: [
+        {
+          zone_id: "L4-PENTHOUSE-N",
+          name: "Penthouse Chiller Bay 1",
+          level: "Level 4",
+          sheet: "M-401",
+          rev: "Rev 2",
+          grid: "C4",
+          svg_file: "M-401.svg",
+          pin_x: 540,
+          pin_y: 175,
+        },
+      ],
+      po_lines: [],
+      schedule: [],
+      warehouse: [],
+      open_handoffs: [],
+      audit_ledger: [],
+    };
+    render(<SiteSpatialStage projectId="PROJ-HORIZON-DC1" overview={overview} result={WRONG_FLOOR_RESPONSE} />);
+    expect(screen.getByRole("button", { name: "3D + 2D Split" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "3D Isometric" })).toBeInTheDocument();
+    const bimBtn = screen.getByRole("button", { name: "3D BIM (.ifc)" });
+    fireEvent.click(bimBtn);
+    const msgs = await screen.findAllByText(/WebGL is disabled in this browser context/i);
+    expect(msgs.length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole("button", { name: "2D CAD" }));
+    expect(screen.getByText("SPECIFIED SPOT")).toBeInTheDocument();
   });
 });

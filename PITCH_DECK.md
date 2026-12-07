@@ -1,60 +1,52 @@
-# SiteLens: 9-slide pitch deck (Kaya AI Grand Challenge, Track 02)
+# SiteLens: 9-Slide Pitch Deck (Kaya AI Grand Challenge, Track 02)
 
-*(Eight to ten slides per Round 1 rules. Pair `assets/sitelens-desktop.png` and `assets/sitelens-mobile.png` on Slides 4 and 7.)*
+*(Eight to nine slides matching `http://127.0.0.1:3000/pitch`. Pair `assets/sitelens-desktop.png`, `assets/sitelens-mobile.png`, and `assets/sitelens-workflows.png` where presenting externally.)*
 
 ---
 
 ## Slide 1: Title
-- **SiteLens:** Contextual intelligence for Amber
-- Stopping wrong-floor installs, gate short-shipments, and lost site-walk decisions before rework happens
+- **SiteLens:** Closing the last-mile blind spot between Amber and the physical jobsite
+- Stopping wrong-floor installs, signed short deliveries, and lost site-walk decisions before rework locks in across \$100B+ data center & critical infrastructure builds
 - Track 02: Contextual Intelligence
-- Division: `[Student / Professional]`
-- Team: `[Member 1 — Affiliation]`, `[Member 2 — Affiliation]`, `[Member 3 — Affiliation]`
+- Division: `[Student / Professional]` *(fill before Devpost submission)*
+- Team: `[Member 1 — College/Company]`, `[Member 2 — College/Company]` *(fill before Devpost submission)*
 
-## Slide 2: The \$50,000 wrong-floor mistake
-- Rajesh, a site superintendent on a 12MW Navi Mumbai data center, watches a crane lift a 4-ton `Trane CGAM-120` chiller (`CH-4B`) into Level 3 Plant Room 302.
-- The unit matches the approved model, but Drawing `M-401 Grid C4` puts it in the Level 4 North Penthouse.
-- If the crew bolts it down first, the fix costs \$50k+ in crane re-rigging and adds 5 days to the critical path. Short gate deliveries and unlogged verbal updates pile on more delay.
+## Slide 2: One Missed Check Costs \$50,000+ and Weeks of Delay
+- **Inside the building:** A crane lowers a 4-ton `Trane CGAM-120` chiller (`CH-4B`) into Level 3 Room 302. Drawing `M-401 Grid C4` actually specifies **Level 4 North Penthouse** (`PO-4419 Line 3`). Bolting before checking wastes \$50k+ in crane re-rigging and slips the critical path 5 days.
+- **At the delivery gate:** Drivers unload pallets at Gate B while `2` of `6` `400A Neutral Lug Kits` stay missing on `PO-4422`, and spoken site-walk decisions never reach Amber's schedule log.
 
-## Slide 3: Why field teams skip existing tools
-- Amber already holds every PO, submittal, drawing, and schedule, yet Amber cannot see the active job site.
-- Superintendents and gate clerks have muddy gloves and 30 seconds to decide, not time to open six separate ERP, BIM, and PDF tools.
-- Generic AI chatbots invent model numbers or PO lines when glare hides a nameplate or two panels share one room.
+## Slide 3: Office Software Knows the Plan — Crews Have 30 Seconds in Muddy Gloves
+- Amber already knows every purchase order, submittal, drawing, and schedule, yet cannot see the physical site.
+- Superintendents and gate clerks do not have time to search six folders before signing a slip or waving in a crane lift.
+- Normal AI chatbots make a dangerous mistake: when glare hides a nameplate or two electrical panels look similar, they guess an answer instead of pausing to ask a person.
 
 ## Slide 4: Meet SiteLens
-- One field web app (`http://127.0.0.1:3000/workbench`) paired with a **7-tool MCP server** (`stdio` and `streamable-http`) for Amber:
-  1. Spatial equipment check (`verify_site_equipment`): photo compared to drawing pins (`WRONG_LOCATION_CRITICAL`) + submittal `key_specs`.
-  2. Gate delivery reconciler (`reconcile_gate_delivery`): packing slip diff catching `-2 SHORT` before BOL sign-off.
-  3. Voice site-walk ledger (`process_site_walk_audio`): `[mm:ss]` schedule updates paired with ambiguity flags.
-  4. Warehouse locator (`locate_material`): staging rack (`WH-RACK-B04`) plus unstaged PO fallback & target install zone sheets.
-  5. Zone context (`get_zone_context`): returns *"What else is here & planned next"* (staged items, expected POs, schedule float, nearby zones).
-  6. Idempotent human handoff (`resolve_human_handoff`): one-click confirm or `"None of these / Flag for PM"` (`REJECT_FLAG`).
-  7. Project index lookup (`list_projects`): discover active SQLite job sites.
+- One easy web workbench (`http://127.0.0.1:3000/workbench`) and **7 matching tools for Amber** (`stdio` and `streamable-http` on `:8001`):
+  1. **Check gear (`verify_site_equipment`):** Snap a photo or QR sticker to compare against POs, submittals, 2D CAD sheets, rotatable 3D Isometric map, and live `IFC4` 3D BIM.
+  2. **Check deliveries (`reconcile_gate_delivery`):** Upload a photo or `.pdf` packing slip (`docling-parse`) to catch shortages before signing the Bill of Lading.
+  3. **Read voice memos (`process_site_walk_audio`):** Offline `faster-whisper` + acoustic speaker diarizer turn walkdowns into `[mm:ss]` schedule updates and pause when two items tie (`LP-2A` vs. `LP-2B`).
+  4. **Find & inspect in 3D (`locate_material` + `get_zone_context`):** Pinpoint warehouse racks (`WH-RACK-B04`), nearby staged items, expected POs, and cross-floor 3D routes.
 
-## Slide 5: Architecture beyond a wrapper
-- Privacy first: `PrivacySanitizer` blurs detected faces via OpenCV Haar cascades and scrubs PII to role IDs (`SUPT-01`, `DRIVER-ANON`, `PM-01`) before storage or VLM calls.
-- Dual extraction: local `RapidOCR` bounding-box parser plus optional `gemini-3.5-flash-lite` (`SITELENS_MODE=hybrid`) with local offline fallback.
-- Deterministic linker: `EntityLinker` queries only the project SQLite store (exact serial, tag, SKU, or 1-char fuzzy serial plus model).
-- Auditable receipt: every response emits `SiteLensResponse` JSON signed with a SHA-256 `evidence_hash`.
+## Slide 5: Simple Input In, Signed Proof Out
+- **Give any site clue:** Nameplate photo / QR code, delivery slip PNG or PDF, `.wav`/`.mp3`/`.m4a` walkdown recording, or engineering submittal PDF / `.ifc` 3D file.
+- **Get back `SiteLensResponse`:** Clear verdict + exact PO/drawing citations + 3D Isometric / `IFC4` BIM twin + clear **Who / When / Action** crew steps + tamper-proof `sha256` receipt (`$0.00` offline).
 
-## Slide 6: Hallucination and privacy guardrails
-- Confidence gate (`< 0.78` triggers human review):
-  - Blurry glare nameplate returns `AMBIGUOUS_HANDOFF` (`conf = 0.05`, `needs_human_review: true`).
-  - Unindexed pump `PMP-999` returns `UNMATCHED_FLAG` without inventing a PO.
-  - `"Schneider panel on Level 2"` returns `CONTAINS_AMBIGUITIES_REVIEW` (`LP-2A` vs `LP-2B` choices).
-- Track 02 privacy: zero worker tracking, synthetic role IDs throughout, and idempotent human sign-off guarded by `idempotency_key`.
+## Slide 6: Six Steps Without Guessing
+1. **Capture:** Phone camera, PDF slip/brochure, audio note, or quick-add project form (`15` seconds, zero JSON).
+2. **Privacy firewall (`PrivacySanitizer`):** Local OpenCV `YuNet` ONNX + Haar blurs worker faces, strips EXIF metadata, and `spaCy` NER (`en_core_web_sm`) replaces personal names/contacts with role tokens (`SUPT-01`, `ELEC-LEAD-02`, `DRIVER-ANON`).
+3. **Offline readers:** `RapidOCR` (CLAHE contrast recovery + `0°/90°/270°` rotation + `0/O`, `1/I/l` normalization + `QRCodeDetector`), `IBM docling-parse` PDF tables, and `faster-whisper` (`tiny.en` `int8`) + spectral diarizer.
+4. **Closed-world SQLite + 3D BIM:** Links strictly against the active project's indexed records across **4 seeded multi-sector jobsites** (`Project Horizon`, `Meridian Terminal 2`, `Aurora Cleanroom Fab`, `Sahyadri ICU`), plus dynamic `IfcOpenShell` `IFC4` BIM generation.
+5. **0.78 confidence gate:** Any low-confidence (`0.05` glare), unindexed (`PMP-999`), or tied (`LP-2A` vs `LP-2B`) check pauses cleanly for human review with atomic `idempotency_key` replay lock.
+6. **Amber MCP & crew action:** Identical JSON receipt over REST and all 7 Amber MCP tools, plus one-click `Export NCR hold (.md)` and `Copy OS&D hold`.
 
-## Slide 7: Live product screens & testing paths
-- Desktop cockpit (`assets/sitelens-desktop.png`): plain-English **What to do next** (`Who / When / Action`), `M-301` (`FOUND HERE`) vs `M-401` (`SPECIFIED SPOT`) CAD pins, **What else is here & planned next** (`ZoneContextCard`), and cited PO/Submittal/OCR sources.
-- Mobile view (`assets/sitelens-mobile.png`): `390px` field capture (`Take camera photo`, `Choose photo from device`, quick-note presets, voice dictation) plus the responsive Amber MCP JSON drawer.
-- **Live Samples Category + Real Photos:** 6 seeded `Project Horizon` scenarios prove immediate deterministic accuracy; any user can also test real camera or Google-searched nameplate photos (`PNG`/`JPEG`/`WEBP` ≤ 10 MB) either against unindexed safety (`UNMATCHED_FLAG`) or against their own site via **`+ Import project → Quick-add jobsite form`**.
+## Slide 7: Live Product & Everyday Onboarding
+- **Live Samples:** 6 one-tap scenarios on `Project Horizon` plus `SWB-M1` Locate across `3D + 2D Split`, `3D Isometric`, `3D BIM (.ifc)`, and `2D CAD`.
+- **Real Phone / Google Images & Submittal PDFs:** Upload any real machine photo (`UNMATCHED_FLAG` protection on unknown gear), parse any real `.pdf` submittal offline via **Parse submittal .pdf**, or add your own site in **Quick-add jobsite form** without writing JSON.
 
-## Slide 8: Measured rigor and cost
-- End-to-end verified across `ruff`, `mypy --strict` (`25` files), `46` `pytest` tests (`85%` cov), `14` Vitest specs, `2` Playwright E2E checks (`1440px` + `390px` zero overflow), `4/4` `100x verify` invariants, and `7/7` **Live Samples Category** benchmark runs.
-- Hybrid mode (`gemini-3.5-flash-lite` + `rapidocr-en-v4`) records exact token usage and cost (`$0.10` / 1M input, `$0.40` / 1M output tokens) inside `telemetry.estimated_cost_usd`.
-- Local offline mode runs at `\$0.00` per check with no cloud dependency (`ocr_ready: true` at startup).
+## Slide 8: Multi-Sector Production Readiness & Zero Cost Offline
+- Verified across **`ruff` (`0` warnings)**, **`mypy --strict`**, **`62` `pytest` tests**, **`17` Vitest specs**, **Playwright E2E (`1440px` + `390px`, plus 11-step brand-new project/PDF/WAV/BIM upload verification)**, **`7/7` `100x verify` invariants** (`verify/ledger.tsv`), **`python examples/amber_mcp_demo.py`**, and **`7 + 5` stress benchmark (`100%` exact match, `0.0%` false positives)**.
+- Offline local mode runs at **`$0.00` per check** (`ocr_ready: true`); optional hybrid mode (`gemini-3.5-flash-lite`) tracks exact token cost inside `telemetry.estimated_cost_usd`.
 
-## Slide 9: Round 2 and production roadmap
-- Round 2 (Dec 12–17): connect directly to Amber's live project graph and Procore or Autodesk BIM webhooks, and add smart-glasses RTSP sampling.
-- Production: roll out across Indian Tier-III data center builds for gate receiving and MEP commissioning.
-- Links: `[Insert Deployed Vercel URL]` and `[Insert GitHub Repo URL]`.
+## Slide 9: Round 2 & Built for Tomorrow's Job Site
+- **Round 2:** Live Procore / Autodesk BIM webhooks, smart-glasses RTSP frame sampling, and direct multi-project sync inside Amber's procurement workflow.
+- **Links:** Local workbench at `http://127.0.0.1:3000` (Docker / Render + Vercel templates included) and `[Insert GitHub Repo URL]` *(fill before Devpost submission)*.

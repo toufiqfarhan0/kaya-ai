@@ -12,6 +12,7 @@ __pycache__/
 *.sqlite3
 
 # Node / Next.js
+node_modules/
 web/node_modules/
 web/.next/
 web/out/

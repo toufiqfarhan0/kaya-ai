@@ -109,6 +109,17 @@ export function ZoneContextCard({ result, fetchedZoneContext = null }: Props) {
     .filter((v, idx, arr) => arr.indexOf(v) === idx)
     .join(" vs. ") || String(entity.target_zone_id ?? entity.expected_zone ?? entity.storage_zone_id ?? "");
 
+  const visibleColumnCount =
+    (stagedItems.length > 0 ? 1 : 0) +
+    (plannedItems.length > 0 ? 1 : 0) +
+    (scheduleActivities.length > 0 ? 1 : 0);
+  const gridColsClass =
+    visibleColumnCount >= 3
+      ? "md:grid-cols-3"
+      : visibleColumnCount === 2
+        ? "md:grid-cols-2"
+        : "md:grid-cols-1";
+
   return (
     <section
       aria-label="What else is here and planned next"
@@ -128,7 +139,7 @@ export function ZoneContextCard({ result, fetchedZoneContext = null }: Props) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 min-w-0">
+      <div className={`grid grid-cols-1 ${gridColsClass} gap-3 min-w-0`}>
         {stagedItems.length > 0 && (
           <div className="rounded-inner border border-sl-hairline-strong bg-sl-recessed p-3.5 space-y-2 min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-sl-ink">

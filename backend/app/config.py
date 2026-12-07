@@ -40,6 +40,11 @@ MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "gemini-3.5-flash": (0.30, 1.20),
     "gemini-2.5-flash": (0.15, 0.60),
     "rapidocr-en-v4": (0.0, 0.0),
+    "opencv-qr-v1": (0.0, 0.0),
+    "opencv-clahe-rot-v1": (0.0, 0.0),
+    "faster-whisper-tiny.en": (0.0, 0.0),
+    "offline-acoustic-diarizer-v1": (0.0, 0.0),
+    "docling-parse-v2": (0.0, 0.0),
     "deterministic-entity-linker-v1": (0.0, 0.0),
     "local-wav-stt-v1": (0.0, 0.0),
 }
@@ -72,7 +77,7 @@ class Settings:
     data_dir: Path
     cors_origins: tuple[str, ...] = ("http://127.0.0.1:3000", "http://localhost:3000")
     api_key: str | None = None
-    rate_limit_rpm: int = 120
+    rate_limit_rpm: int = 360
 
     @classmethod
     def from_env(cls, db_path_override: Path | None = None) -> Settings:
@@ -94,11 +99,11 @@ class Settings:
         )
         cors = tuple(o.strip() for o in raw_cors.split(",") if o.strip())
         service_api_key = os.getenv("SITELENS_API_KEY", "").strip() or None
-        raw_rpm = os.getenv("SITELENS_RATE_LIMIT_RPM", "120").strip()
+        raw_rpm = os.getenv("SITELENS_RATE_LIMIT_RPM", "360").strip()
         try:
             rate_limit_rpm = max(0, int(raw_rpm))
         except ValueError:
-            rate_limit_rpm = 120
+            rate_limit_rpm = 360
         return cls(
             mode=mode,
             gemini_api_key=api_key,

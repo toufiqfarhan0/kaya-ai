@@ -34,6 +34,7 @@ interface SheetInspection {
 
 interface Props {
   result: SiteLensResponse;
+  compactLayout?: boolean;
 }
 
 const TONE_STYLES: Record<
@@ -231,7 +232,7 @@ function SheetPinCard({
   );
 }
 
-export function FloorplanOverlay({ result }: Props) {
+export function FloorplanOverlay({ result, compactLayout = false }: Props) {
   const [expandedSheet, setExpandedSheet] = useState<SheetInspection | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
   const [inspectImgFailed, setInspectImgFailed] = useState(false);
@@ -392,7 +393,7 @@ export function FloorplanOverlay({ result }: Props) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 items-stretch">
+        <div className={compactLayout ? "grid grid-cols-1 gap-3 min-w-0 items-stretch" : "grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 items-stretch"}>
           <SheetPinCard
             key={`${result.request_id}-obs-${observedZone}-${obsCoords.svg_file}`}
             label="Observed on Site"
@@ -443,7 +444,9 @@ export function FloorplanOverlay({ result }: Props) {
           <div className="flex items-center gap-2 min-w-0">
             <CheckCircle2 className="w-4 h-4 text-sl-ink shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <h2 className="text-sm font-bold text-sl-ink">
-              Staging Rack & Install Zone Verified
+              {result.verdict === "AMBIGUOUS_HANDOFF"
+                ? "Matched Staging Zone \u2014 Confirm Item Below"
+                : "Staging Rack & Install Zone Verified"}
             </h2>
           </div>
           {entity.rack_or_bay ? (
@@ -453,7 +456,7 @@ export function FloorplanOverlay({ result }: Props) {
           ) : null}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 items-stretch">
+        <div className={compactLayout ? "grid grid-cols-1 gap-3 min-w-0 items-stretch" : "grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 items-stretch"}>
           <SheetPinCard
             key={`${result.request_id}-stage-${stageZone}-${storageCoords.svg_file}`}
             label="Staged Location"
@@ -480,20 +483,35 @@ export function FloorplanOverlay({ result }: Props) {
   }
 
   const singleCoords = expCoords || obsCoords || storageCoords || targetCoords;
-  const singleZone = expectedZone || observedZone || String(entity.storage_zone_id ?? "");
+  const isPendingTargetOnly = result.tool === "locate_material" && !storageCoords && Boolean(targetCoords);
+  const singleZone = isPendingTargetOnly
+    ? String(entity.target_zone_id ?? expectedZone ?? "")
+    : expectedZone || observedZone || String(entity.storage_zone_id ?? "");
 
   if (!singleCoords) return null;
+
+  const singleHeading =
+    result.tool === "locate_material"
+      ? result.verdict === "AMBIGUOUS_HANDOFF"
+        ? "Matched Staging Zone \u2014 Confirm Item Below"
+        : isPendingTargetOnly
+          ? "Target Install Zone (Pending Delivery)"
+          : "Staging Rack & Install Zone Verified"
+      : "Drawing Placement Verified";
+
+  const singleCardLabel =
+    result.tool === "locate_material"
+      ? isPendingTargetOnly
+        ? "Target Install Zone"
+        : "Staged Location"
+      : "Verified Install Zone";
 
   return (
     <section aria-label="Blueprint zone confirmation" className="p-4 sm:p-5 space-y-3 min-w-0 bg-sl-surface">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <CheckCircle2 className="w-4 h-4 text-sl-ink shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          <h2 className="text-sm font-bold text-sl-ink">
-            {result.tool === "locate_material"
-              ? "Staging Rack & Install Zone Verified"
-              : "Drawing Placement Verified"}
-          </h2>
+          <h2 className="text-sm font-bold text-sl-ink">{singleHeading}</h2>
         </div>
         {entity.rack_or_bay ? (
           <span className="border border-sl-ink bg-sl-recessed px-2 py-0.5 tabular-figures text-xs text-sl-ink font-semibold">
@@ -504,10 +522,10 @@ export function FloorplanOverlay({ result }: Props) {
 
       <SheetPinCard
         key={`${result.request_id}-single-${singleZone}-${singleCoords.svg_file}`}
-        label={result.tool === "locate_material" ? "Staged Location" : "Verified Install Zone"}
+        label={singleCardLabel}
         zoneId={singleZone}
         coords={singleCoords}
-        tone="safe"
+        tone={isPendingTargetOnly ? "target" : "safe"}
         requestId={result.request_id}
         onInspect={openInspection}
       />

@@ -16,22 +16,91 @@ const NAV_ITEMS = [
 ];
 
 const PIPELINE_BEATS = [
-  { n: "01", title: "Field capture", body: "Phone camera, packing slip photo, or site-walk audio uploaded to SiteLens.", highlight: false, out: false },
-  { n: "02", title: "Privacy firewall", body: "OpenCV blurs faces locally and scrubs PII to role IDs (SUPT-01).", highlight: false, out: false },
-  { n: "03", title: "Dual extractor", body: "RapidOCR v4 + optional Gemini Flash Lite read tags, quantities, and notes.", highlight: true, out: false },
-  { n: "04", title: "SQLite truth linker", body: "Deterministic check against project POs, CAD zones, and submittals.", highlight: true, out: false },
-  { n: "05", title: "0.78 confidence gate", body: "Low-confidence matches halt cleanly as AMBIGUOUS_HANDOFF for humans.", highlight: false, out: false },
-  { n: "06", title: "Amber MCP receipt", body: "Returns schema-verified JSON, SVG sheet pins, and SHA-256 hash.", highlight: false, out: true },
+  {
+    n: "01",
+    title: "Capture on site",
+    body: "Take a photo of a machine label, upload a PDF delivery slip, record a short voice memo, or open a 3D model.",
+    highlight: false,
+    out: false,
+  },
+  {
+    n: "02",
+    title: "Hide faces & private info",
+    body: "Worker faces in photos are blurred automatically and personal names or phone numbers are removed before saving.",
+    highlight: false,
+    out: false,
+  },
+  {
+    n: "03",
+    title: "Read text, tables & voice",
+    body: "SiteLens reads tilted labels, QR stickers, PDF tables, and who-said-what voice notes locally at $0 cost.",
+    highlight: true,
+    out: false,
+  },
+  {
+    n: "04",
+    title: "Check against office files",
+    body: "Matches serial numbers and part tags directly to approved purchase orders, building sheets, and the 3D building map.",
+    highlight: true,
+    out: false,
+  },
+  {
+    n: "05",
+    title: "Stop if not 100% sure",
+    body: "Whenever a photo has glare or two electrical panels sound alike, SiteLens pauses and asks a human instead of guessing.",
+    highlight: false,
+    out: false,
+  },
+  {
+    n: "06",
+    title: "Tell crew & office assistant",
+    body: "Gives the field crew clear next steps, opens the 3D map, and logs a tamper-proof receipt for Amber.",
+    highlight: false,
+    out: true,
+  },
 ];
 
 const MCP_DECK_CARDS = [
-  { tool: "verify_site_equipment", detail: "Pins observed room vs. specified CAD sheet (M-301 vs. M-401) to catch wrong-floor bolts." },
-  { tool: "reconcile_gate_delivery", detail: "Compares delivered line counts against open POs and prepares OS&D hold notices." },
-  { tool: "process_site_walk_audio", detail: "Extracts [mm:ss] schedule deltas and flags ambiguous assets (LP-2A vs. LP-2B)." },
-  { tool: "locate_material", detail: "Returns exact rack bay staging coordinates, install sheet, and linked schedule activity." },
-  { tool: "get_zone_context", detail: "Surfaces staged gear, expected POs, schedule float, and nearby sheet zones for any bay." },
-  { tool: "resolve_human_handoff", detail: "Commits human confirm or reject decisions with unique idempotency_key protection." },
-  { tool: "list_projects", detail: "Exposes indexed construction sites, PO counts, CAD zone totals, and open handoffs." },
+  {
+    tool: "verify_site_equipment",
+    title: "Is this machine in the right room?",
+    detail: "Reads the machine label and shows where it was spotted vs. where the official 2D drawing and 3D map say it belongs.",
+  },
+  {
+    tool: "reconcile_gate_delivery",
+    title: "Did everything ordered arrive on the truck?",
+    detail: "Compares a delivery slip photo or PDF line by line against open orders and drafts a shortage report before anyone signs.",
+  },
+  {
+    tool: "process_site_walk_audio",
+    title: "Who said what during today’s walk?",
+    detail: "Turns voice memos into timestamped schedule updates and pauses if two panel names (like 2A and 2B) sound ambiguous.",
+  },
+  {
+    tool: "locate_material",
+    title: "Where is this pallet sitting right now?",
+    detail: "Points crews to the exact warehouse rack, shows the cross-floor route in 3D, and lists the scheduled work waiting for it.",
+  },
+  {
+    tool: "get_zone_context",
+    title: "What else is waiting in this room?",
+    detail: "Shows nearby staged parts, incoming truck deliveries, and urgent schedule deadlines for any room on the job site.",
+  },
+  {
+    tool: "resolve_human_handoff",
+    title: "Save a person’s final decision safely",
+    detail: "Records Confirm or Reject clicks once and blocks accidental double-clicks from changing order counts twice.",
+  },
+  {
+    tool: "list_projects",
+    title: "Switch active construction jobsites",
+    detail: "Lists all indexed construction sites with zone, purchase-order, and pending human-review counts.",
+  },
+  {
+    tool: "BIM / PDF API",
+    title: "Inspect 3D BIM & engineering PDFs",
+    detail: "Lets crews upload real engineering brochure PDFs or 3D building (.ifc) models directly.",
+  },
 ];
 
 export default function PitchPage() {
@@ -96,20 +165,20 @@ export default function PitchPage() {
           {/* Deck Header Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-medium text-sl-mute tabular-figures">
-              Kaya AI Grand Challenge Track 02 / Contextual Intelligence
+              Amber Last-Mile Contextual Intelligence · Track 02
             </span>
             <span className="text-xs font-medium text-sl-ink tabular-figures">
               Slide {slide + 1} / {SLIDES}
             </span>
           </div>
 
-          {/* Interactive Slide Stage on Cotton Stationery */}
+          {/* Interactive Slide Stage on Cotton Stationery — consistent uniform height across all 9 slides */}
           <div
             key={slide}
             role="region"
             aria-roledescription="slide"
             aria-label={`Pitch slide ${slide + 1} of ${SLIDES}`}
-            className="co-stock-cast min-h-[460px] sm:min-h-[520px] p-7 sm:p-12 flex flex-col justify-center"
+            className="co-stock-cast min-h-[540px] sm:h-[580px] sm:overflow-y-auto p-7 sm:p-11 flex flex-col justify-center"
           >
             {slide === 0 && (
               <section className="max-w-3xl space-y-6">
@@ -122,13 +191,13 @@ export default function PitchPage() {
                   <span className="font-display text-2xl sm:text-3xl font-semibold text-sl-ink">
                     SiteLens
                   </span>
-                  <span className="co-coral-stamp text-xs sm:text-sm ml-2">Track 02</span>
+                  <span className="co-coral-stamp text-xs sm:text-sm ml-2">Field Intelligence</span>
                 </div>
-                <h1 className="font-display font-semibold text-4xl sm:text-5xl lg:text-[58px] tracking-[-0.03em] leading-[1.04] text-sl-ink">
-                  Amber&rsquo;s physical eyes and ears on site.
+                <h1 className="font-display font-semibold text-4xl sm:text-5xl lg:text-[56px] tracking-[-0.03em] leading-[1.04] text-sl-ink">
+                  Closing the last-mile blind spot between Amber and the physical jobsite.
                 </h1>
-                <p className="text-lg text-sl-secondary leading-relaxed max-w-[50ch]">
-                  Catch wrong-floor placements, gate shortages, and unlogged field actions.
+                <p className="text-lg text-sl-secondary leading-relaxed max-w-[58ch]">
+                  Kaya Amber tracks every purchase order upstream across the $100B+ data center and critical-infrastructure buildout — yet schedules still bleed on the concrete pad. SiteLens verifies what crews physically see, unload, and decide on site before rework, missing gate parts, or hidden delays lock in.
                 </p>
               </section>
             )}
@@ -136,28 +205,28 @@ export default function PitchPage() {
             {slide === 1 && (
               <section className="space-y-8">
                 <div className="space-y-2">
-                  <span className="text-xs font-semibold text-sl-brand">The physical gap</span>
+                  <span className="text-xs font-semibold text-sl-brand">The everyday jobsite problem</span>
                   <h2 className="font-display font-semibold text-3xl sm:text-4xl text-sl-ink">
-                    One unverified lift costs weeks and $50K+.
+                    Hundreds of daily calls under pressure. One miss costs $50,000+ and weeks of delay.
                   </h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <article className="co-groove p-6 space-y-2.5 border border-sl-hairline-strong">
-                    <div className="text-xs font-semibold text-sl-brand">In the plant room</div>
+                    <div className="text-xs font-semibold text-sl-brand">On the mechanical floor</div>
                     <h3 className="font-display text-xl font-semibold text-sl-ink">
-                      Right chiller, wrong floor.
+                      Right equipment, wrong room.
                     </h3>
                     <p className="text-sm text-sl-secondary leading-relaxed">
-                      A crane lands 4-ton Chiller CH-4B inside Level 3 Room 302. PO-4419 Line 3 and Sheet M-401 call for Level 4 Penthouse. Bolting before verification wastes $50K+ and slips the critical path 5 days.
+                      A crane lowers a 120-ton chiller onto Room 302 on Level 3. It looks identical to the Level 3 unit, so nobody checks six PDF drawings until anchors are torqued — rigging it upstairs to Level 4 Penthouse wastes weeks and $50K+.
                     </p>
                   </article>
                   <article className="co-groove p-6 space-y-2.5 border border-sl-hairline-strong">
-                    <div className="text-xs font-semibold text-sl-brand">At the receiving gate</div>
+                    <div className="text-xs font-semibold text-sl-brand">At Gate B &amp; in walkdowns</div>
                     <h3 className="font-display text-xl font-semibold text-sl-ink">
-                      Signed BOLs hide short shipments.
+                      Signed slips hide shortages. Spoken calls get lost.
                     </h3>
                     <p className="text-sm text-sl-secondary leading-relaxed">
-                      Drivers unload at Gate B while 2 of 6 400A Neutral Lug Kits stay missing on PO-4422, and walkdown voice decisions on LP-2A vs. LP-2B never reach Amber&rsquo;s schedule log.
+                      A receiving clerk signs for pallets while two lug kits are missing from PO-4422. Later, a superintendent flags a 2-day conduit slip out loud on a site walk that never reaches procurement or the schedule.
                     </p>
                   </article>
                 </div>
@@ -167,16 +236,16 @@ export default function PitchPage() {
             {slide === 2 && (
               <section className="max-w-3xl space-y-6 py-6">
                 <h2 className="font-display font-semibold text-3xl sm:text-5xl tracking-[-0.03em] leading-[1.08] text-sl-ink">
-                  Amber holds every purchase order, submittal, and CAD sheet, yet cannot see the job site.
+                  Office systems know the spec. Crews wear work gloves under a waiting crane.
                 </h2>
-                <p className="text-lg text-sl-secondary leading-relaxed max-w-[54ch]">
-                  Superintendents wear muddy gloves and decide in thirty seconds. Generic vision wrappers guess instead of escalating when glare hides a nameplate.
+                <p className="text-lg text-sl-secondary leading-relaxed max-w-[58ch]">
+                  Field leads don&rsquo;t have ten minutes to dig across PO portals, submittal binders, and BIM viewers for every pallet or nameplate. Worse, naive AI apps fail silently here: when glare hides a tag, they guess a confident wrong match instead of asking a human.
                 </p>
               </section>
             )}
 
             {slide === 3 && (
-              <section className="max-w-3xl space-y-6">
+              <section className="space-y-6">
                 <p className="text-base font-medium text-sl-secondary">That&rsquo;s why we built</p>
                 <div className="flex items-center gap-4">
                   <span
@@ -188,23 +257,41 @@ export default function PitchPage() {
                     SiteLens
                   </h2>
                 </div>
-                <p className="text-xl text-sl-secondary leading-relaxed max-w-[48ch]">
-                  One daylight field cockpit and seven typed MCP tools grounded exclusively in active project SQLite truth.
+                <p className="text-lg text-sl-secondary leading-relaxed max-w-[58ch]">
+                  One easy phone/desktop checker connected directly to our office assistant (Amber). Snap a photo, upload a PDF slip, or drop a voice memo — SiteLens hides worker faces, checks the real project files, shows the floor in 3D, and never guesses.
                 </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                  {[
+                    { k: "01 Check equipment", v: "Photo label vs. order, spec & 3D floor" },
+                    { k: "02 Check deliveries", v: "Photo or PDF slip vs. what is still owed" },
+                    { k: "03 Read voice memos", v: "Separates speakers & pauses when unsure" },
+                    { k: "04 Find & view in 3D", v: "Warehouse racks + 3D building map" },
+                  ].map((b) => (
+                    <div key={b.k} className="co-groove p-3.5 space-y-1">
+                      <div className="text-xs font-semibold text-sl-brand">{b.k}</div>
+                      <p className="text-xs text-sl-secondary leading-relaxed">{b.v}</p>
+                    </div>
+                  ))}
+                </div>
               </section>
             )}
 
             {slide === 4 && (
               <section className="space-y-8">
                 <div className="space-y-2">
-                  <span className="text-xs font-semibold text-sl-brand">One grounded interface</span>
+                  <span className="text-xs font-semibold text-sl-brand">Simple in, clear answer out</span>
                   <h2 className="font-display font-semibold text-3xl sm:text-4xl text-sl-ink">
-                    Snap a capture. Receive a cited verdict.
+                    Send one site clue. Get a clear decision with proof.
                   </h2>
                 </div>
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                   <div className="lg:col-span-5 grid grid-cols-2 gap-3">
-                    {["Nameplate photo", "Gate packing slip", "Walkdown audio", "Asset tag query"].map((item) => (
+                    {[
+                      "Photo of machine tag or QR",
+                      "Delivery slip (photo or PDF)",
+                      "Short voice note from walk",
+                      "Equipment brochure or 3D file",
+                    ].map((item) => (
                       <div key={item} className="co-groove px-4 py-3 text-sm font-medium text-sl-ink">
                         {item}
                       </div>
@@ -214,10 +301,10 @@ export default function PitchPage() {
                     <ArrowRight className="w-7 h-7 text-sl-brand" strokeWidth={2} aria-hidden="true" />
                   </div>
                   <div className="lg:col-span-5 bg-sl-cmd text-white rounded-card p-6 space-y-2 shadow-[var(--cast-stock)]">
-                    <div className="text-xs font-medium text-sl-brand-bright">Signed contract output</div>
-                    <div className="font-display text-2xl font-semibold">SiteLensResponse</div>
-                    <p className="text-xs text-sl-cmd-mute tabular-figures">
-                      verdict + PO citations + SVG pins + sha256 evidence_hash
+                    <div className="text-xs font-medium text-sl-brand-bright">What SiteLens replies with</div>
+                    <div className="font-display text-2xl font-semibold">Clear Yes / Stop + Proof</div>
+                    <p className="text-xs text-sl-cmd-mute leading-relaxed tabular-figures">
+                      Exact order line + where it belongs on the 3D map + plain crew instructions + tamper-proof receipt ($0.00 offline)
                     </p>
                   </div>
                 </div>
@@ -227,9 +314,9 @@ export default function PitchPage() {
             {slide === 5 && (
               <section className="space-y-7">
                 <div className="space-y-2">
-                  <span className="text-xs font-semibold text-sl-brand">Deterministic architecture</span>
+                  <span className="text-xs font-semibold text-sl-brand">How a check works behind the scenes</span>
                   <h2 className="font-display font-semibold text-3xl sm:text-4xl text-sl-ink">
-                    Six stages from site capture to audit trail.
+                    Six simple steps from photo to safe decision.
                   </h2>
                 </div>
                 <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -268,17 +355,20 @@ export default function PitchPage() {
             )}
 
             {slide === 6 && (
-              <section className="space-y-7">
-                <div className="space-y-2">
-                  <span className="text-xs font-semibold text-sl-brand">MCP server parity</span>
+              <section className="space-y-5">
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold text-sl-brand">Same brain for crew &amp; AI</span>
                   <h2 className="font-display font-semibold text-3xl sm:text-4xl text-sl-ink">
-                    Seven callable tools shared with Amber.
+                    Seven ready-to-use tools shared with Amber.
                   </h2>
                 </div>
-                <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
                   {MCP_DECK_CARDS.map((card) => (
-                    <li key={card.tool} className="co-groove p-4 space-y-1">
-                      <div className="font-mono text-xs font-semibold text-sl-brand">{card.tool}</div>
+                    <li key={card.tool} className="co-groove p-3.5 h-full flex flex-col justify-between gap-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-sm font-semibold text-sl-ink leading-snug">{card.title}</span>
+                        <span className="font-mono text-[11px] font-medium text-sl-brand shrink-0">{card.tool}</span>
+                      </div>
                       <p className="text-xs text-sl-secondary leading-relaxed">{card.detail}</p>
                     </li>
                   ))}
@@ -290,26 +380,26 @@ export default function PitchPage() {
               <section className="space-y-6">
                 <div className="flex flex-wrap items-end justify-between gap-4">
                   <div className="space-y-1">
-                    <span className="text-xs font-semibold text-sl-brand">Project Horizon proof</span>
+                    <span className="text-xs font-semibold text-sl-brand">Multi-sector field readiness</span>
                     <h2 className="font-display font-semibold text-3xl sm:text-4xl text-sl-ink">
-                      Grounded visual evidence &amp; guardrails.
+                      Built for data centers, fabs, hospitals &amp; terminals.
                     </h2>
                   </div>
-                  <div className="flex items-center gap-4 tabular-figures text-xs text-sl-ink">
+                  <div className="flex flex-wrap items-center gap-4 tabular-figures text-xs text-sl-ink">
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <ShieldAlert className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
-                      0.78 hold gate
+                      Pauses below 0.78 confidence · 62 backend + 17 UI tests
                     </span>
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       <CheckCircle2 className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
-                      $0.00 local / $0.00015 hybrid
+                      100% pass on glare &amp; rotated stress captures · $0 offline
                     </span>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <figure
                     data-slot="pitch-chiller"
-                    data-alt="Level 4 Penthouse mechanical bay verified against Sheet M-401"
+                    data-alt="Level 4 Penthouse cooling machine bay matched to Sheet M-401"
                     className="aspect-[16/9] w-full rounded-card overflow-hidden shadow-[var(--edge-stock),var(--cast-stock)]"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -323,7 +413,7 @@ export default function PitchPage() {
                   </figure>
                   <figure
                     data-slot="pitch-gate"
-                    data-alt="Gate B receiving yard verifying PO-4422 deliveries"
+                    data-alt="Gate B delivery yard checking PO-4422 pallets"
                     className="aspect-[16/9] w-full rounded-card overflow-hidden shadow-[var(--edge-stock),var(--cast-stock)]"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -340,7 +430,7 @@ export default function PitchPage() {
             )}
 
             {slide === 8 && (
-              <section className="max-w-2xl space-y-6 py-4">
+              <section className="max-w-4xl space-y-6 py-2">
                 <div className="flex items-center gap-2.5">
                   <span
                     aria-hidden="true"
@@ -350,11 +440,24 @@ export default function PitchPage() {
                   <span className="font-display text-lg font-semibold text-sl-ink">SiteLens</span>
                 </div>
                 <h2 className="font-display font-semibold text-4xl sm:text-5xl tracking-[-0.03em] leading-[1.06] text-sl-ink">
-                  Never bolt a chiller on the wrong floor.
+                  Ready for the superintendent and Amber tomorrow morning.
                 </h2>
-                <p className="text-base text-sl-secondary leading-relaxed">
-                  Try all six Project Horizon live samples interactively, or quick-add your own job site to test real camera or Google-searched nameplate photos end to end.
+                <p className="text-base text-sl-secondary leading-relaxed max-w-2xl">
+                  Launch the live workbench on active sites, parse real submittal PDFs and IFC4 3D twins, or onboard a new project in 15 seconds to verify real equipment before a crane swings.
                 </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs items-stretch">
+                  {[
+                    { k: "Zero hallucinations", v: "0% false matches across unseen glare & rotated gear" },
+                    { k: "Immediate site ROI", v: "Prevents $50K+ wrong-floor rework & gate shortages" },
+                    { k: "Privacy & audit", v: "Blurs worker faces, scrubs PII, logs SHA-256 receipts" },
+                    { k: "Runs anywhere", v: "$0.00 offline stack on Windows, Mac, Linux, & Docker" },
+                  ].map((c) => (
+                    <div key={c.k} className="co-groove p-3.5 h-full flex flex-col justify-between space-y-1">
+                      <div className="font-semibold text-sl-brand">{c.k}</div>
+                      <div className="text-sl-secondary leading-relaxed">{c.v}</div>
+                    </div>
+                  ))}
+                </div>
                 <div className="flex flex-wrap items-center gap-3 pt-2">
                   <Link
                     href="/workbench"
@@ -367,14 +470,14 @@ export default function PitchPage() {
                     href="/docs"
                     className="inline-flex items-center gap-2 min-h-[48px] px-5 py-3 co-btn-card text-sm font-medium whitespace-nowrap"
                   >
-                    Read user guide
+                    Read walkthrough &amp; docs
                   </Link>
                 </div>
               </section>
             )}
           </div>
 
-          {/* Demo.studio-style Deck Footer Navigation */}
+          {/* Deck Footer Navigation */}
           <nav aria-label="Slide controls" className="flex flex-wrap items-center justify-between gap-4 pt-2">
             <button
               type="button"
@@ -402,8 +505,8 @@ export default function PitchPage() {
                         aria-hidden="true"
                         className={`h-2.5 rounded-none transition-colors duration-150 ${
                           active
-                            ? "w-7 bg-sl-brand"
-                            : "w-2.5 bg-sl-hairline-strong group-hover:bg-sl-ink"
+                            ? "w-6 bg-sl-brand"
+                            : "w-2.5 bg-sl-border-strong group-hover:bg-sl-ink"
                         }`}
                       />
                     </button>

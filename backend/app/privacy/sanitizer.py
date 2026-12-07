@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import re
 import threading
 from dataclasses import dataclass
@@ -20,9 +21,16 @@ _MAX_SANITIZE_DIM = 1600
 _ALLOWED_IMAGE_FORMATS = {"PNG", "JPEG", "WEBP", "MPO"}
 _CASCADE_LOCK = threading.Lock()
 _CACHED_CASCADES: list[Any] | None = None
+_YUNET_LOCK = threading.Lock()
+_YUNET_MODEL_PATH = Path(__file__).resolve().parent / "models" / "face_detection_yunet_2023mar.onnx"
+_CACHED_YUNET: Any | None = None
+_YUNET_UNAVAILABLE = False
+_NER_LOCK = threading.Lock()
+_CACHED_NLP: Any | None = None
+_NER_UNAVAILABLE = False
 
 _SYNTHETIC_ACTOR_RE = re.compile(
-    r"^(?:SUPT|DRIVER|PM|INSPECTOR|ENG|TECH|CLERK|OP|USER|ACTOR|ELEC-LEAD|MECH-LEAD|RIG-LEAD|FOREMAN|SITE-LEAD)-[A-Z0-9_-]{1,24}$"
+    r"^(?:SUPT|DRIVER|PM|INSPECTOR|ENG|TECH|CLERK|OP|USER|ACTOR|ELEC-LEAD|MECH-LEAD|RIG-LEAD|FOREMAN|SITE-LEAD)-(?:\d{1,4}|ANON)$"
 )
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(
@@ -54,12 +62,17 @@ _DOMAIN_CAPITALIZED_WORDS = frozenset(
         "spring", "isolators", "isolator", "neutral", "copper", "lug", "lugs", "kit", "kits",
         "termination", "terminations", "breaker", "breakers", "feeder", "feeders", "transformer",
         "transformers", "scrubber", "scrubbers", "commissioning", "delivery", "deliveries",
-        "drawing", "drawings", "sheet", "grid", "submittal", "bill", "lading", "magnetic",
+        "drawing", "drawings", "sheet", "grid", "submittal", "lading", "magnetic",
         "bearing", "water", "cooled", "voltage", "serial", "model", "status", "critical", "hold",
         "warehouse", "rack", "heavy", "bay", "staging", "approved", "noted", "packing", "slip",
         "line", "items", "unit", "units", "area", "crane", "vacuum", "exhaust", "hall", "wet",
         "bulk", "gas", "nitrogen", "diesel", "emergency", "transfer", "life", "safety",
-        "power", "battery", "cabinet",
+        "power", "battery", "cabinet", "amber", "kaya", "sitelens", "concrete", "steel", "conduit",
+        "driver", "superintendent", "foreman", "engineer", "inspector", "manager", "supervisor",
+        "operator", "technician", "clerk", "contractor",
+        "electric", "grids", "india", "chilled", "switch", "purchase", "order", "dry",
+        "verify", "inspect", "install", "locate", "check", "confirm", "deliver",
+        "received", "ordered", "expected", "specified", "observed", "submit",
     }
 )
 
@@ -113,13 +126,80 @@ def _load_cascades() -> list[Any]:
         return _CACHED_CASCADES
 
 
+def _load_yunet() -> Any | None:
+    """Load OpenCV Zoo YuNet ONNX face detector lazily for superior angled/low-light recall."""
+    global _CACHED_YUNET, _YUNET_UNAVAILABLE
+    if _YUNET_UNAVAILABLE:
+        return None
+    if _CACHED_YUNET is not None:
+        return _CACHED_YUNET
+    with _YUNET_LOCK:
+        if _YUNET_UNAVAILABLE:
+            return None
+        if _CACHED_YUNET is not None:
+            return _CACHED_YUNET
+        factory = getattr(cv2, "FaceDetectorYN", None)
+        if factory is None or not _YUNET_MODEL_PATH.is_file():
+            _YUNET_UNAVAILABLE = True
+            return None
+        try:
+            _CACHED_YUNET = factory.create(
+                str(_YUNET_MODEL_PATH),
+                "",
+                (320, 320),
+                score_threshold=0.62,
+                nms_threshold=0.3,
+                top_k=500,
+            )
+            return _CACHED_YUNET
+        except Exception as exc:
+            logger.warning("YuNet ONNX face detector unavailable; falling back to Haar cascades: %s", exc)
+            _YUNET_UNAVAILABLE = True
+            return None
+
+
+def _load_nlp() -> Any | None:
+    """Lazy-load offline spaCy NER pipeline (en_core_web_sm) for unprefixed PERSON scrubbing."""
+    global _CACHED_NLP, _NER_UNAVAILABLE
+    if os.getenv("SITELENS_DISABLE_NER", "").strip().lower() in {"1", "true", "yes"}:
+        return None
+    if _NER_UNAVAILABLE:
+        return None
+    if _CACHED_NLP is not None:
+        return _CACHED_NLP
+    with _NER_LOCK:
+        if _NER_UNAVAILABLE:
+            return None
+        if _CACHED_NLP is not None:
+            return _CACHED_NLP
+        try:
+            import spacy
+
+            _CACHED_NLP = spacy.load("en_core_web_sm", disable=["parser", "lemmatizer", "attribute_ruler"])
+            return _CACHED_NLP
+        except Exception as exc:
+            logger.debug("spaCy local NER unavailable; regex PII rules active: %s", exc)
+            _NER_UNAVAILABLE = True
+            return None
+
+
 def warmup_privacy_cascades() -> bool:
-    """Pre-load Haar face cascades during application startup."""
-    return len(_load_cascades()) > 0
+    """Pre-load YuNet ONNX + Haar face cascades during application startup."""
+    has_cascades = len(_load_cascades()) > 0
+    has_yunet = _load_yunet() is not None
+    return has_yunet or has_cascades
+
+
+def _is_overlapping_box(box: tuple[int, int, int, int], seen: list[tuple[int, int, int, int]]) -> bool:
+    bx, by, bw, bh = box
+    return any(
+        abs(bx - sx) < max(bw, sw) // 2 and abs(by - sy) < max(bh, sh) // 2
+        for sx, sy, sw, sh in seen
+    )
 
 
 def sanitize_image_bytes(raw_bytes: bytes) -> ImageSanitizationResult:
-    """Detect and blur human faces before storing or sending image bytes to a VLM."""
+    """Detect and blur human faces via YuNet ONNX + Haar fallback before storage or VLM."""
     if not raw_bytes:
         raise ValueError("Empty image upload; select a non-empty PNG or JPEG capture.")
     try:
@@ -140,22 +220,42 @@ def sanitize_image_bytes(raw_bytes: bytes) -> ImageSanitizationResult:
 
     faces_blurred = 0
     plates_blurred = 0
+    seen_boxes: list[tuple[int, int, int, int]] = []
+    img_h, img_w = bgr.shape[:2]
 
+    # Stage 1: OpenCV Zoo YuNet ONNX detector (handles angled & hard-hat faces cleanly)
+    yunet = _load_yunet()
+    if yunet is not None and img_w >= 32 and img_h >= 32:
+        with _YUNET_LOCK:
+            try:
+                yunet.setInputSize((img_w, img_h))
+                _, faces = yunet.detect(bgr)
+            except cv2.error:
+                faces = None
+        if faces is not None:
+            for row in faces:
+                rx, ry, rw, rh = int(row[0]), int(row[1]), int(row[2]), int(row[3])
+                x = max(0, rx)
+                y = max(0, ry)
+                w = min(img_w - x, rw)
+                h = min(img_h - y, rh)
+                if w >= 12 and h >= 12:
+                    box = (x, y, w, h)
+                    if not _is_overlapping_box(box, seen_boxes):
+                        seen_boxes.append(box)
+                        _blur_region(bgr, *box)
+                        faces_blurred += 1
+
+    # Stage 2: OpenCV Haar frontal + profile fallback
     cascades = _load_cascades()
     if cascades:
         gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-        seen_boxes: list[tuple[int, int, int, int]] = []
         with _CASCADE_LOCK:
             for cascade in cascades:
                 detected = cascade.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=5, minSize=(28, 28))
                 for x, y, w, h in detected:
                     box = (int(x), int(y), int(w), int(h))
-                    # Avoid double-counting same region across frontal/profile passes
-                    overlap = any(
-                        abs(box[0] - sx) < max(box[2], sw) // 2 and abs(box[1] - sy) < max(box[3], sh) // 2
-                        for sx, sy, sw, sh in seen_boxes
-                    )
-                    if not overlap:
+                    if not _is_overlapping_box(box, seen_boxes):
                         seen_boxes.append(box)
                         _blur_region(bgr, *box)
                         faces_blurred += 1
@@ -209,9 +309,34 @@ def scrub_pii_text(text: str, default_role: str = "SUPT-01") -> TextSanitization
 
     out = _CONTEXT_PERSON_RE.sub(_ctx_repl, out)
 
+    # Local spaCy NER scrub for unseen single/unprefixed personal names without hiding equipment tokens
+    nlp = _load_nlp()
+    if nlp is not None and out:
+        doc = nlp(out)
+        spans: list[tuple[int, int]] = []
+        for ent in doc.ents:
+            if ent.label_ != "PERSON":
+                continue
+            ent_txt = ent.text.strip()
+            if not ent_txt or "[REDACTED" in ent_txt or _SYNTHETIC_ACTOR_RE.match(ent_txt):
+                continue
+            if any(ch.isdigit() for ch in ent_txt):
+                continue
+            tokens = [tok.lower().strip(".,;:'\"()[]{}") for tok in ent_txt.split() if tok.strip()]
+            if tokens and all(tok in _DOMAIN_CAPITALIZED_WORDS for tok in tokens):
+                continue
+            spans.append((ent.start_char, ent.end_char))
+        if spans:
+            for start_c, end_c in reversed(spans):
+                out = f"{out[:start_c]}{default_role}{out[end_c:]}"
+                redacted = True
+
     def _standalone_repl(match: re.Match[str]) -> str:
         nonlocal redacted
         w1, w2 = match.group(1), match.group(2)
+        phrase_low = f"{w1.lower()} {w2.lower()}"
+        if phrase_low == "bill of":
+            return match.group(0)
         if w1.lower() in _DOMAIN_CAPITALIZED_WORDS and w2.lower() in _DOMAIN_CAPITALIZED_WORDS:
             return match.group(0)
         redacted = True

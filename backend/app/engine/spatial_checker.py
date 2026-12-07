@@ -15,7 +15,7 @@ from app.engine.confidence import (
     compute_evidence_hash,
     should_escalate_to_human,
 )
-from app.engine.entity_linker import _norm, link_equipment_candidates
+from app.engine.entity_linker import _norm, link_equipment_candidates, serials_ocr_equivalent
 from app.engine.zone_context import build_zone_context
 from app.models.schemas import (
     CandidateOption,
@@ -451,7 +451,28 @@ def verify_equipment(
 
     obs_serial_n = _norm(observation.serial)
     exp_serial_n = _norm(str(row.get("serial", "")))
-    if obs_serial_n and exp_serial_n and exp_serial_n != "SN-TBD" and obs_serial_n != exp_serial_n:
+    is_confusable_serial = (
+        bool(obs_serial_n and exp_serial_n and exp_serial_n != "SN-TBD")
+        and obs_serial_n != exp_serial_n
+        and serials_ocr_equivalent(obs_serial_n, exp_serial_n)
+    )
+    if top.confusable_detail or is_confusable_serial:
+        detail_str = top.confusable_detail or f"{obs_serial_n} -> {exp_serial_n}"
+        cites.append(
+            Citation(
+                source_type="image_ocr",
+                doc_id=observation.source_label,
+                ref=f"OCR confusable normalized '{detail_str}' (-0.04 penalty)",
+            )
+        )
+
+    if (
+        obs_serial_n
+        and exp_serial_n
+        and exp_serial_n != "SN-TBD"
+        and obs_serial_n != exp_serial_n
+        and not is_confusable_serial
+    ):
         clean_obs_serial = scrub_pii_text(observation.serial or "", default_role="SUPT-01")
         if clean_obs_serial.pii_redacted:
             privacy = privacy.model_copy(update={"pii_redacted": True})

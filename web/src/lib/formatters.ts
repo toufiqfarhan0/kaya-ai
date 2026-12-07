@@ -307,3 +307,64 @@ export function buildCrewBriefText(result: SiteLensResponse): string {
 
   return lines.join("\n");
 }
+
+export function buildHoldReportMarkdown(result: SiteLensResponse): string {
+  const guidance = formatCrewGuidance(result);
+  const reportType =
+    result.tool === "reconcile_gate_delivery"
+      ? "OS&D Gate Hold Claim"
+      : "Field Non-Conformance & Hold Report (NCR)";
+  const confPct = Math.round(result.confidence * 100);
+  const discLines =
+    result.discrepancies.length > 0
+      ? result.discrepancies.map(
+          (d) =>
+            `- **${d.code}** (${d.severity}): Observed \`${d.observed}\` vs. Expected \`${d.expected}\` — *${d.estimated_rework_risk}*`
+        )
+      : ["- None recorded"];
+  const citeLines =
+    result.citations.length > 0
+      ? result.citations.map((c) => `- **${formatSourceLabel(c.source_type)}** (\`${c.doc_id}\`): ${c.ref}`)
+      : ["- None"];
+  const actionLines =
+    result.recommended_actions.length > 0
+      ? result.recommended_actions.map(
+          (a, i) =>
+            `${i + 1}. **${formatActionHeadline(a.action)}** (${a.target})${a.detail ? ` — ${a.detail}` : ""}`
+        )
+      : [`1. ${guidance.action}`];
+
+  return [
+    `# SiteLens ${reportType}`,
+    "",
+    `- **Project:** \`${result.project_id}\``,
+    `- **Verdict:** ${formatVerdictHeadline(result.verdict)} (\`${result.verdict}\`)`,
+    `- **Confidence:** ${confPct}% (78% automated hold threshold)`,
+    `- **Request ID:** \`${result.request_id}\``,
+    `- **SHA-256 Receipt:** \`${result.evidence_hash}\``,
+    "",
+    "## Summary",
+    result.summary,
+    "",
+    "## Crew Action Required",
+    `- **Who:** ${guidance.who}`,
+    `- **When:** ${guidance.when}`,
+    `- **Next step:** ${guidance.action}`,
+    "",
+    "### Action Checklist",
+    ...actionLines,
+    "",
+    "## Discrepancies & Risk",
+    ...discLines,
+    "",
+    "## Cited Sources & Evidence",
+    ...citeLines,
+    "",
+    "## Privacy & Telemetry Audit",
+    `- Faces blurred locally: ${result.privacy_audit.faces_blurred}`,
+    `- PII scrubbed: ${result.privacy_audit.pii_redacted ? "Yes" : "No"} (actor \`${result.privacy_audit.synthetic_actor_id}\`)`,
+    `- Person tracking disabled: ${result.privacy_audit.person_tracking_disabled ? "Yes" : "No"}`,
+    `- Models: ${result.telemetry.models_used.join(", ")} (${result.telemetry.latency_ms} ms, \$${result.telemetry.estimated_cost_usd.toFixed(4)})`,
+    "",
+  ].join("\n");
+}

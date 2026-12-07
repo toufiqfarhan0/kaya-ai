@@ -2,12 +2,17 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
-import { FileUp, Sparkles } from "lucide-react";
+import { FileText, FileUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { importProjectBundle } from "@/lib/api";
-import type { ProjectImportPayload, ProjectOverview, ProjectSummary } from "@/lib/types";
+import { importProjectBundle, parseSubmittalPdf } from "@/lib/api";
+import type {
+  ProjectImportPayload,
+  ProjectOverview,
+  ProjectSummary,
+  SubmittalParseResult,
+} from "@/lib/types";
 
 export type RegistryTab =
   | "po_lines"
@@ -193,6 +198,7 @@ export function ProjectRegistryDialog({
 
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [submittalPreview, setSubmittalPreview] = useState<SubmittalParseResult | null>(null);
   const [chartWidth, setChartWidth] = useState<number>(280);
   const baseId = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -202,6 +208,7 @@ export function ProjectRegistryDialog({
     if (open) {
       setTab(initialTab);
       setImportError(null);
+      setSubmittalPreview(null);
     }
   }, [open, initialTab]);
 
@@ -280,7 +287,7 @@ export function ProjectRegistryDialog({
     const pid = formProjectId.trim();
     const pname = formProjectName.trim();
     const loc = formLocation.trim() || "Field Site";
-    const zid = formZoneId.trim();
+    const zid = formZoneId.trim().toUpperCase();
     const zname = formZoneName.trim() || zid;
     const zlevel = formZoneLevel.trim() || "Level 1";
     const poid = formPoId.trim();
@@ -418,6 +425,28 @@ export function ProjectRegistryDialog({
       setImportMode("json");
     } catch {
       setImportError("Could not read selected .json file.");
+    }
+  }
+
+  async function handleSubmittalPdfUpload(file: File) {
+    setImportError(null);
+    setSubmittalPreview(null);
+    setImportBusy(true);
+    try {
+      const parsed = await parseSubmittalPdf(file);
+      setSubmittalPreview(parsed);
+      setImportMode("form");
+      const firstTag = parsed.asset_tags[0];
+      if (firstTag) {
+        setFormAssetTag(firstTag);
+      }
+      if (parsed.title) {
+        setFormDescription(parsed.model ? `${parsed.title} (${parsed.model})` : parsed.title);
+      }
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Could not parse submittal PDF.");
+    } finally {
+      setImportBusy(false);
     }
   }
 
@@ -626,7 +655,7 @@ export function ProjectRegistryDialog({
 
               {handoffs.length === 0 ? (
                 <p className="text-xs text-sl-mute rounded-inner bg-sl-recessed p-4">
-                  Zero open human review handoffs for this project.
+                  No items waiting for human review on this site.
                 </p>
               ) : (
                 <ul className="space-y-2.5 text-xs">
@@ -708,7 +737,7 @@ export function ProjectRegistryDialog({
                 <div className="rounded-inner bg-sl-recessed p-4 space-y-2.5 min-w-0 overflow-hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-medium text-sl-ink">
-                      Verification latency and confidence telemetry
+                      Recent check speed &amp; certainty
                     </h3>
                     <div className="flex items-center gap-3 text-xs text-sl-secondary">
                       <span className="inline-flex items-center gap-1.5">
@@ -847,7 +876,7 @@ export function ProjectRegistryDialog({
           {tab === "import" && (
             <form onSubmit={(e) => void handleImportSubmit(e)} className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex co-groove p-1 gap-1" role="group" aria-label="Import mode">
+                <div className="inline-flex flex-wrap max-w-full co-groove p-1 gap-1" role="group" aria-label="Import mode">
                   <button
                     type="button"
                     aria-pressed={importMode === "form"}
@@ -887,6 +916,28 @@ export function ProjectRegistryDialog({
                     size="sm"
                     disabled={importBusy}
                     onClick={() => {
+                      const z0 = CUSTOM_PROJECT_SAMPLE.zones[0];
+                      const z1 = CUSTOM_PROJECT_SAMPLE.zones[1];
+                      const p0 = CUSTOM_PROJECT_SAMPLE.po_lines[0];
+                      setFormProjectId(CUSTOM_PROJECT_SAMPLE.project_id);
+                      setFormProjectName(CUSTOM_PROJECT_SAMPLE.name);
+                      setFormLocation(CUSTOM_PROJECT_SAMPLE.location);
+                      if (z0) {
+                        setFormZoneId(z0.zone_id);
+                        setFormZoneName(z0.name);
+                        setFormZoneLevel(z0.level);
+                      }
+                      if (z1) {
+                        setFormZone2Id(z1.zone_id);
+                        setFormZone2Name(z1.name);
+                      }
+                      if (p0) {
+                        setFormPoId(p0.po_id);
+                        setFormVendor(p0.vendor);
+                        setFormAssetTag(p0.asset_tag);
+                        setFormDescription(p0.description);
+                        setFormQty(String(p0.ordered_qty));
+                      }
                       setJsonText(JSON.stringify(CUSTOM_PROJECT_SAMPLE, null, 2));
                       setImportError(null);
                     }}
@@ -911,8 +962,46 @@ export function ProjectRegistryDialog({
                       }}
                     />
                   </label>
+
+                  <label className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 co-btn-card text-xs font-medium text-sl-ink cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)]">
+                    <FileText className="w-3.5 h-3.5 text-sl-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span>Parse submittal .pdf</span>
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      disabled={importBusy}
+                      className="sr-only"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.currentTarget.value = "";
+                        if (f) void handleSubmittalPdfUpload(f);
+                      }}
+                    />
+                  </label>
                 </div>
               </div>
+
+              {submittalPreview && (
+                <div className="rounded-inner border border-sl-brand/35 bg-sl-brand-tint p-3 space-y-1.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-sl-ink tabular-figures">
+                      Spec sheet read offline: {submittalPreview.submittal_id} · CSI Div {submittalPreview.csi_division}
+                    </span>
+                    <span className="text-sl-secondary tabular-figures">
+                      {submittalPreview.page_count} page{submittalPreview.page_count === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <p className="text-sl-secondary">
+                    {submittalPreview.title}
+                    {submittalPreview.asset_tags.length > 0 && (
+                      <> · Tags: <strong className="text-sl-ink">{submittalPreview.asset_tags.join(", ")}</strong></>
+                    )}
+                    {Object.keys(submittalPreview.key_specs).length > 0 && (
+                      <> · Specs: {Object.entries(submittalPreview.key_specs).map(([k, v]) => `${k}=${String(v)}`).join(", ")}</>
+                    )}
+                  </p>
+                </div>
+              )}
 
               {importMode === "form" ? (
                 <div className="space-y-3 rounded-inner border border-sl-hairline-strong bg-sl-recessed p-4">

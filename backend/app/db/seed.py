@@ -57,6 +57,17 @@ EXTRA_SEED_BUNDLES: tuple[dict[str, Any], ...] = (
                 "pin_x": 340,
                 "pin_y": 220,
             },
+            {
+                "zone_id": "MER-GATE-B",
+                "name": "Concourse Gate B Receiving Bay",
+                "level": "Ground Yard",
+                "sheet": "M-101",
+                "rev": "Rev 1",
+                "grid": "A1",
+                "svg_file": "floorplans/YARD-01.svg",
+                "pin_x": 180,
+                "pin_y": 310,
+            },
         ],
         "po_lines": [
             {

@@ -175,14 +175,14 @@ def map_site_walk(
         proj_ok = store.project_exists(project_id)
         is_local_wav = proj_ok and observation.mode == "local" and observation.source_label.lower().endswith(".wav")
         reason = (
-            "Uploaded WAV audio validated in local offline mode, but no .segments.json sidecar was found. "
-            "Enable hybrid mode (GEMINI_API_KEY) for live WAV transcription or submit a JSON transcript."
+            "Audio recording received, but no clear equipment tags or spoken words were detected. "
+            "Type/paste your site-walk note below, or enable hybrid mode with GEMINI_API_KEY."
             if is_local_wav
             else "Project missing or no audio segments extracted."
         )
         summary = (
-            f"Audio '{observation.source_label}' validated in local offline mode; no transcript sidecar was found. "
-            "Enable hybrid mode (GEMINI_API_KEY) or submit JSON transcript segments to extract actions."
+            f"Audio '{observation.source_label}' received, but no clear equipment or schedule details were heard. "
+            "Type/paste your note below, or enable hybrid mode (GEMINI_API_KEY)."
             if is_local_wav
             else "No actionable construction entities detected in audio."
         )
@@ -201,7 +201,7 @@ def map_site_walk(
                     source_type="audio_segment",
                     doc_id=observation.source_label,
                     ref=(
-                        "Local WAV validated without .segments.json sidecar"
+                        "Audio processed — no clear speech or machine tags detected"
                         if is_local_wav
                         else "Empty or unrecognized audio transcript"
                     ),
@@ -213,7 +213,7 @@ def map_site_walk(
                         action="PROVIDE_TRANSCRIPT_OR_HYBRID_MODE",
                         target=observation.source_label,
                         requires_approval=False,
-                        detail="Set SITELENS_MODE=hybrid with GEMINI_API_KEY or submit JSON transcript segments.",
+                        detail="Type or paste a quick site-walk note below, or enable cloud transcription if needed.",
                     )
                 ]
                 if is_local_wav
