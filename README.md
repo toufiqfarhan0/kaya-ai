@@ -14,7 +14,8 @@
 </p>
 
 <p align="center">
-  <b><a href="#four-checks-one-truth">▶ Four live checks</a></b>
+  <b><a href="https://youtu.be/CZ7LYePJaRo">▶ Watch Demo Video</a></b>
+  &nbsp;·&nbsp; <a href="#four-checks-one-truth">Four live checks</a>
   &nbsp;·&nbsp; <a href="#what-it-does">What it does</a>
   &nbsp;·&nbsp; <a href="#by-the-numbers">By the numbers</a>
   &nbsp;·&nbsp; <a href="#judge-the-gate-in-90-seconds">Judge in 90s</a>
@@ -33,7 +34,7 @@ In the office, **Kaya AI's Amber** already tracks every purchase order, vendor c
 
 **SiteLens** closes that last-mile blind spot as Amber's **Contextual Intelligence** layer (built for the **Kaya AI Grand Challenge — Track 02: Contextual Intelligence**): point a phone camera at an equipment nameplate or packing slip, drop a `.pdf` submittal or gate manifest, or speak a site-walk note — and get a cited **match, wrong-floor hold, gate shortage diff, or human confirmation gate** in seconds, with zero fabricated POs and zero worker tracking.
 
-Local Workbench: [`/workbench`](http://127.0.0.1:3000/workbench) · Docs & MCP: [`/docs`](http://127.0.0.1:3000/docs) · Pitch: [`/pitch`](http://127.0.0.1:3000/pitch) · API Health: [`/api/v1/health`](http://127.0.0.1:8000/api/v1/health). Clone this repo and follow [Quick start](#quick-start) to run the full stack offline in `$0.00` local mode.
+**Demo Video:** [Watch on YouTube (`https://youtu.be/CZ7LYePJaRo`)](https://youtu.be/CZ7LYePJaRo) · Local Workbench: [`/workbench`](http://127.0.0.1:3000/workbench) · Docs & MCP: [`/docs`](http://127.0.0.1:3000/docs) · Pitch: [`/pitch`](http://127.0.0.1:3000/pitch) · API Health: [`/api/v1/health`](http://127.0.0.1:8000/api/v1/health). Clone this repo and follow [Quick start](#quick-start) to run the full stack offline in `$0.00` local mode.
 
 ## Table of contents
 
@@ -195,6 +196,7 @@ SiteLens supports **two ways to evaluate** with any `PNG`, `JPEG`, `WEBP`, or `M
 
 | | |
 | --- | --- |
+| **Demo Video (YouTube)** | https://youtu.be/CZ7LYePJaRo |
 | **Live Workbench** | http://127.0.0.1:3000/workbench |
 | **Landing & FAQ** | http://127.0.0.1:3000/ |
 | **User & MCP Docs** | http://127.0.0.1:3000/docs |
