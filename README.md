@@ -248,8 +248,9 @@ Copy [`.env.example`](.env.example) to `.env`. Never commit `.env`.
 
 ```powershell
 # 1. Backend environment & seed SQLite (creates all 4 sample construction projects)
-python -m venv --system-site-packages .venv
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m spacy download en_core_web_sm
 Copy-Item .env.example .env
 
 # 2. Frontend dependencies
@@ -344,6 +345,7 @@ npm run lint
 npm test
 npm run build
 # Start :8000 & :3000 first in another terminal (e.g. .\run.ps1) before running Playwright E2E
+# On macOS/Linux (where Microsoft Edge isn't preinstalled), run `npx playwright install msedge` once first
 npm run test:e2e
 ```
 
