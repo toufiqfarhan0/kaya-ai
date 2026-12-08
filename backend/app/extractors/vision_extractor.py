@@ -230,7 +230,10 @@ def _maybe_gemini_vision(
 
         client = genai.Client(
             api_key=settings.gemini_api_key,
-            http_options=types.HttpOptions(timeout=15000),
+            http_options=types.HttpOptions(
+                timeout=12000,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
         )
         resp = client.models.generate_content(
             model=settings.gemini_vision_model,
@@ -465,7 +468,7 @@ def _group_boxes_into_rows(
 ) -> list[list[tuple[str, tuple[int, int, int, int]]]]:
     """Group OCR boxes into horizontal table rows by vertical overlap and sort left-to-right."""
     items = sorted(
-        zip(texts, coords),
+        zip(texts, coords, strict=True),
         key=lambda item: ((item[1][1] + item[1][3]) / 2.0, item[1][0]),
     )
     rows: list[list[tuple[str, tuple[int, int, int, int]]]] = []
@@ -585,7 +588,7 @@ def _recover_row_tail_boxes(
 
     recovered: list[tuple[str, tuple[int, int, int, int]]] = []
     new_bbox_strs: list[str] = []
-    for s_txt, (sx1, sy1, sx2, sy2), s_bbox in zip(strip_texts, strip_coords, strip_bboxes):
+    for s_txt, (sx1, sy1, sx2, sy2), s_bbox in zip(strip_texts, strip_coords, strip_bboxes, strict=True):
         full_box = (sx1 + x_start, sy1 + crop_y1, sx2 + x_start, sy2 + crop_y1)
         recovered.append((s_txt, full_box))
         conf_m = re.search(r"\(ocr=([0-9.]+)\)\s*$", s_bbox)
@@ -631,7 +634,7 @@ def _parse_slip_lines_from_ocr(
                 and not used_clahe
                 and (qty_val is None or (len(tail_nums) < 2 and "|" not in row_upper))
             )
-            if needs_tail_recovery:
+            if needs_tail_recovery and sanitized_bytes is not None:
                 if rgb_arr is None:
                     rgb_arr = np.array(Image.open(io.BytesIO(sanitized_bytes)).convert("RGB"))
                 updated_row, added_bboxes = _recover_row_tail_boxes(rgb_arr, row, last_token_idx)

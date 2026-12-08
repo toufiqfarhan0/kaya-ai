@@ -92,7 +92,7 @@ SiteLens is not an ungrounded VLM wrapper. An offline vision, PDF, and speech st
 - **Field Superintendents & MEP Foremen** — verify a 4-ton chiller, switchboard, or UPS from a phone camera while the rigging crew waits, catching wrong-floor placements and 480V/415V voltage mismatches before anchors go in.
 - **Receiving Clerks & Gate Inspectors** — snap a truck packing slip (or drop a vendor `.pdf`) at Gate B to flag missing lugs, incomplete shipments, or wrong deliveries *before* signing the Bill of Lading.
 - **Warehouse & Laydown Leads** — search any equipment tag, PO number, serial, or yard bay to pull exact rack coordinates, cross-floor 3D install routes, and adjacent staged gear.
-- **Project Managers & Commissioning Teams** — turn messy spoken walkdown notes into timestamped schedule impact alerts (`+2d` critical-path slips) and clean Confirm/Reject decisions when two tags (`LP-2A` vs `LP-2B`) sound ambiguous.
+- **Project Managers & Commissioning Teams** — turn messy spoken walkdown notes into timestamped schedule impact alerts (`+4d` critical-path slips) and clean Confirm/Reject decisions when two tags (`LP-2A` vs `LP-2B`) sound ambiguous.
 - **Kaya Amber (Procurement & Supply-Chain Agent)** — call SiteLens headlessly over MCP (`verify_site_equipment`, `reconcile_gate_delivery`, `process_site_walk_audio`, `locate_material`, `get_zone_context`, `resolve_human_handoff`, `list_projects`) so Amber reacts immediately to physical site holds, gate shortages, and schedule changes.
 
 ## Track 02
@@ -206,7 +206,7 @@ SiteLens supports **two ways to evaluate** with any `PNG`, `JPEG`, `WEBP`, or `M
 | **Live Demo Runbook** | [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) |
 | **Seed Data Provenance** | [`data/project_horizon/SOURCES.md`](data/project_horizon/SOURCES.md) |
 | **Shared JSON Contract** | [`schemas/sitelens_response.schema.json`](schemas/sitelens_response.schema.json) |
-| **100x Verification Ledger** | [`verify/ledger.tsv`](verify/ledger.tsv) · [`verify/mutation/`](verify/mutation/) |
+| **Verification Ledger** | Local `verify/ledger.tsv` · `verify/mutation/` *(excluded from git via `.gitignore`)* |
 
 ## Built with
 
@@ -290,7 +290,7 @@ npm run dev
 
 ## Verification and zero-hallucination gate
 
-SiteLens treats trustworthiness as a testable invariant, not a marketing claim. Seven domain invariants in [`verify/ledger.tsv`](verify/ledger.tsv) cover core matching math, human handoff idempotency, PII sanitization, strict zone isolation, IFC4 BIM generation, PDF extraction, and 2:1 isometric coordinate projection — backed by pytest suites, mutation tests in [`verify/mutation/`](verify/mutation/), frontend Vitest specs, and real Chromium Playwright E2E checks.
+SiteLens treats trustworthiness as a testable invariant, not a marketing claim. Seven domain invariants (tracked locally in `verify/ledger.tsv`, excluded from git via `.gitignore`) cover core matching math, human handoff idempotency, PII sanitization, strict zone isolation, IFC4 BIM generation, PDF extraction, and 2:1 isometric coordinate projection — backed by pytest suites, mutation tests (`verify/mutation/`), frontend Vitest specs, and real Chromium Playwright E2E checks.
 
 ### By the numbers
 
@@ -299,7 +299,7 @@ SiteLens treats trustworthiness as a testable invariant, not a marketing claim. 
 <td align="center" width="25%"><h2>22–60 ms</h2>for SQLite zone context & material locate; <code>~1.8–3.9 s</code> warm OCR; <code>~0.7–1.9 s</code> offline Whisper<br><sub><code>ocr_ready: true</code> at startup · <code>$0.00 / run</code></sub></td>
 <td align="center" width="25%"><h2>7 + 5</h2><b>Live Samples (7/7)</b> + <b>Unseen Messy Stress Tests (5/5)</b> pass (<code>0%</code> false positives)<br><sub><code>python -m app.db.benchmark --stress</code></sub></td>
 <td align="center" width="25%"><h2>&lt; 0.78</h2>auto-hold confidence threshold; <code>0</code> fabricated POs on unknown/glare gear<br><sub><code>0.05</code> glare · <code>0.2469</code> unknown · <code>0.68</code> walkdown</sub></td>
-<td align="center" width="25%"><h2>62 + 17 + 2</h2><code>pytest</code>, <code>vitest</code>, and Playwright E2E specs + <code>7/7</code> verified invariants hold<br><sub><code>mypy --strict</code> · <code>0</code> eslint warnings</sub></td>
+<td align="center" width="25%"><h2>90 + 17 + 2</h2><code>pytest</code>, <code>vitest</code>, and Playwright E2E specs + <code>7/7</code> verified invariants hold<br><sub><code>mypy --strict</code> · <code>0</code> eslint warnings</sub></td>
 </tr>
 </table>
 
@@ -309,27 +309,27 @@ Four numbers, all reproducible directly from this repository without any API key
 
 | | |
 | --- | --- |
-| **`7 / 7`** | domain invariants verified in [`verify/ledger.tsv`](verify/ledger.tsv) and killed under planted mutations in [`verify/mutation/`](verify/mutation/) |
+| **`7 / 7`** | domain invariants verified locally (`verify/ledger.tsv`) and killed under planted mutations (`verify/mutation/`) |
 | **`7 + 5`** | live Horizon checks (`7/7`) + unseen rotated/glare/confusable stress tests (`5/5`, `0.0%` false positives) via `python -m app.db.benchmark --stress` |
 | **`< 0.78`** | hard confidence & tie escalation threshold — glare (`0.0500`), unknown tags (`0.2469`), and tied panels (`0.6800`) pause cleanly for human sign-off |
-| **`62 + 17 + E2E`** | backend `pytest` specs + frontend `vitest` specs + Playwright headless Chrome desktop (`1440×900`), mobile (`390×844`), and custom BYOD upload sweeps |
+| **`90 + 17 + E2E`** | backend `pytest` specs + frontend `vitest` specs + Playwright headless Chrome desktop (`1440×900`), mobile (`390×844`), and custom BYOD upload sweeps |
 
-Seven invariants verified in [`verify/ledger.tsv`](verify/ledger.tsv):
+Seven invariants verified:
 
-| Invariant / Liveness | Covers | Proof File |
+| Invariant / Liveness | Covers | Proof Scope |
 | --- | --- | --- |
-| `core-zero-hallucination-invariants` | `delivery_reconciler.py`, `entity_linker.py`, `confidence.py`, `spatial_checker.py` | [`verify/mutation/core-zero-hallucination-invariants.txt`](verify/mutation/core-zero-hallucination-invariants.txt) |
-| `handoff-idempotent-liveness` | `warehouse_locator.py`, `store.py` | [`verify/mutation/handoff-idempotent-liveness.txt`](verify/mutation/handoff-idempotent-liveness.txt) |
-| `privacy-sanitizer-no-raw-pii` | `sanitizer.py`, `sitewalk_mapper.py` | [`verify/mutation/privacy-sanitizer-no-raw-pii.txt`](verify/mutation/privacy-sanitizer-no-raw-pii.txt) |
-| `zone-context-grounding` | `zone_context.py` | [`verify/mutation/zone-context-grounding.txt`](verify/mutation/zone-context-grounding.txt) |
-| `bim-ifc-schema-grounding` | `bim_ifc.py` | [`verify/mutation/bim-ifc-schema-grounding.txt`](verify/mutation/bim-ifc-schema-grounding.txt) |
-| `pdf-submittal-slip-grounding` | `pdf_extractor.py` | [`verify/mutation/pdf-submittal-slip-grounding.txt`](verify/mutation/pdf-submittal-slip-grounding.txt) |
-| `iso-3d-projection-invariants` | `projection.ts`, `siteScene.ts` | [`verify/mutation/iso-3d-projection-invariants.txt`](verify/mutation/iso-3d-projection-invariants.txt) |
+| `core-zero-hallucination-invariants` | `delivery_reconciler.py`, `entity_linker.py`, `confidence.py`, `spatial_checker.py` | Local `verify/mutation/core-zero-hallucination-invariants.txt` |
+| `handoff-idempotent-liveness` | `warehouse_locator.py`, `store.py` | Local `verify/mutation/handoff-idempotent-liveness.txt` |
+| `privacy-sanitizer-no-raw-pii` | `sanitizer.py`, `sitewalk_mapper.py` | Local `verify/mutation/privacy-sanitizer-no-raw-pii.txt` |
+| `zone-context-grounding` | `zone_context.py` | Local `verify/mutation/zone-context-grounding.txt` |
+| `bim-ifc-schema-grounding` | `bim_ifc.py` | Local `verify/mutation/bim-ifc-schema-grounding.txt` |
+| `pdf-submittal-slip-grounding` | `pdf_extractor.py` | Local `verify/mutation/pdf-submittal-slip-grounding.txt` |
+| `iso-3d-projection-invariants` | `projection.ts`, `siteScene.ts` | Local `verify/mutation/iso-3d-projection-invariants.txt` |
 
 Run the entire backend + frontend verification suite yourself:
 
 ```powershell
-# Backend lint, strict types, 62 tests, and 7 + 5 stress benchmark
+# Backend lint, strict types, 90 tests, and 7 + 5 stress benchmark
 $env:PYTHONPATH = "backend"
 .\.venv\Scripts\python.exe -m ruff check backend/app backend/tests examples
 .\.venv\Scripts\python.exe -m mypy backend/app --strict
@@ -343,12 +343,13 @@ npx tsc --noEmit
 npm run lint
 npm test
 npm run build
+# Start :8000 & :3000 first in another terminal (e.g. .\run.ps1) before running Playwright E2E
 npm run test:e2e
 ```
 
 ### The failures verification catches
 
-Real mutation test transcripts saved in [`verify/red/core-zero-hallucination-invariants.txt`](verify/red/core-zero-hallucination-invariants.txt) and [`verify/mutation/zone-context-grounding.txt`](verify/mutation/zone-context-grounding.txt) prove the suite fails loudly if quantity math or zone filtering drifts:
+Real mutation test runs (logged locally in `verify/red/core-zero-hallucination-invariants.txt` and `verify/mutation/zone-context-grounding.txt`) prove the suite fails loudly if quantity math or zone filtering drifts:
 
 ```text
 # defect: backend/app/engine/delivery_reconciler.py:69 edit: Corrupt delivery variance math
@@ -652,12 +653,12 @@ Executed locally via `python -m app.db.benchmark --stress` on [`PROJ-HORIZON-DC1
 
 ```text
 backend/app/    FastAPI REST (:8000), 7-tool Amber MCP (:8001), EntityLinker, PrivacySanitizer, faster-whisper + RapidOCR
-backend/tests/  62 pytest tests (zero-hallucination, OCR/ASR/diarization, Docling PDF, IfcOpenShell BIM, YuNet/spaCy NER privacy, live MCP)
+backend/tests/  90 pytest tests (zero-hallucination, OCR/ASR/diarization, Docling PDF, IfcOpenShell BIM, YuNet/spaCy NER privacy, live MCP)
 examples/       Standalone runnable Amber MCP stdio agent workflow demo (amber_mcp_demo.py)
 web/            Next.js 15 app (/, /workbench, /docs, /pitch), 17 Vitest specs, Playwright E2E (desktop + 390px)
 data/           Project Horizon JSONs, schematic CAD SVGs, synthetic test fixtures & sources log
 schemas/        Shared SiteLensResponse JSON Schema contract (v1)
-verify/         100x verify invariant ledger (verify/ledger.tsv) & mutation kill logs (verify/mutation/, verify/red/)
+verify/         Local invariant ledger (verify/ledger.tsv) & mutation logs (excluded from git via .gitignore)
 assets/         Fresh desktop, PO-4422, Locate, Docs, Pitch, Mobile, and 2x2 workflow PNGs
 docker-compose.yml  Single-command api (:8000) + mcp (:8001) + web (:3000) stack
 run.ps1 / run.sh    Cross-platform Windows PowerShell & macOS/Linux Bash launchers

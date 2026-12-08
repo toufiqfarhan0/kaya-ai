@@ -229,7 +229,7 @@ test.describe("SiteLens End-to-End Browser Verification", () => {
 
     await page.getByRole("button", { name: /Continue/i }).click();
     await expect(page.getByText("Slide 9 / 9")).toBeVisible();
-    await expect(page.getByRole("link", { name: /Try live workbench/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Open Live Workbench/i })).toBeVisible();
 
     expect(errors).toEqual([]);
   });

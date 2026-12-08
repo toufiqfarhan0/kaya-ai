@@ -50,7 +50,8 @@ def test_whitespace_multicolumn_ord_vs_ship_png(tmp_path: Path) -> None:
     draw.text((60, 105), "PO NUMBER: PO-8840   GATE B RECEIVING", fill=(20, 20, 20), font=body_font)
     draw.text((60, 145), "PROJECT: PROJ-PACIFIC-BIO  CARRIER: PACIFIC FREIGHT", fill=(40, 40, 40), font=body_font)
     draw.line([(45, 190), (1055, 190)], fill=(20, 20, 20), width=2)
-    draw.text((60, 205), "LINE   SKU              DESCRIPTION                             ORD   SHIP", fill=(20, 20, 20), font=body_font)
+    header = "LINE   SKU              DESCRIPTION                             ORD   SHIP"
+    draw.text((60, 205), header, fill=(20, 20, 20), font=body_font)
     draw.line([(45, 240), (1055, 240)], fill=(80, 80, 80), width=1)
 
     # Row 1: ORD=3, SHIP=1

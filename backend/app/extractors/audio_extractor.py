@@ -311,7 +311,10 @@ def _maybe_gemini_audio(
 
         client = genai.Client(
             api_key=settings.gemini_api_key,
-            http_options=types.HttpOptions(timeout=15000),
+            http_options=types.HttpOptions(
+                timeout=12000,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
         )
         prompt_text = (
             "Transcribe this construction site-walk memo as JSON array of objects: "

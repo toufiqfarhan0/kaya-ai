@@ -1,4 +1,4 @@
-"""Targeted regression tests for audio Whisper prompting, phone PII scrubbing, site-walk mapper, and handoff citations."""
+"""Targeted regression tests for audio Whisper prompting, PII scrubbing, site-walk mapper, and handoff citations."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 import jsonschema
 import pytest
 
-from app.config import DATA_DIR, Settings
+from app.config import DATA_DIR
 from app.engine.sitewalk_mapper import (
     _DAY_SLIP_RE,
     AudioObservation,
